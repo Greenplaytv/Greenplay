@@ -699,7 +699,7 @@ export default function App() {
         <VideoPlayerModal
           target={playerTarget}
           resolvePlaybackSource={
-            isDemoMode ? undefined : (type, id) => fetchPlaybackSource(type, id)
+            isDemoMode ? undefined : (type, id, signal) => fetchPlaybackSource(type, id, signal)
           }
           onClose={() => setPlayerTarget(null)}
           onProgress={handlePlayerProgress}
@@ -716,6 +716,8 @@ export default function App() {
               banner: ep.thumbnail || playerTarget.banner,
               streamUrl: ep.streamUrl,
               streamFormat: ep.streamFormat,
+              backupStreamUrl: undefined,
+              backupStreamFormat: undefined,
               isDemo: ep.isDemo,
               resumeAtSeconds:
                 saved?.episodeId === ep.id ? saved.positionSeconds : undefined,
@@ -731,6 +733,8 @@ export default function App() {
               banner: ch.banner,
               streamUrl: ch.streamUrl,
               streamFormat: ch.streamFormat,
+              backupStreamUrl: undefined,
+              backupStreamFormat: undefined,
               isDemo: ch.isDemo,
             });
           }}

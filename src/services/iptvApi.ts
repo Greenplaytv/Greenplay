@@ -116,7 +116,7 @@ async function apiFetch<T>(
     }
   }
 
-  if (method === 'GET') {
+  if (method === 'GET' && !init.signal) {
     const pending = inflightGetRequests.get(cacheKey) as Promise<T> | undefined;
     if (pending) {
       return pending;
@@ -208,7 +208,7 @@ async function apiFetch<T>(
     return data;
   };
 
-  if (method === 'GET') {
+  if (method === 'GET' && !init.signal) {
     const promise = executeAttempt(2).finally(() => {
       inflightGetRequests.delete(cacheKey);
     });
@@ -285,9 +285,11 @@ export async function fetchHomeSection(type: MediaType): Promise<HomeSectionResp
 export async function fetchPlaybackSource(
   type: MediaType,
   id: string,
+  signal?: AbortSignal,
 ): Promise<PlaybackSourceResponse> {
   return apiFetch<PlaybackSourceResponse>(
     `/api/iptv/play?type=${encodeURIComponent(type)}&id=${encodeURIComponent(id)}`,
+    {signal},
   );
 }
 

@@ -136,6 +136,8 @@ export interface GlobalSearchResponse {
 export interface PlaybackSourceResponse {
   streamUrl: string;
   streamFormat: 'hls' | 'mp4' | 'mkv' | 'ts' | 'unsupported';
+  backupStreamUrl?: string;
+  backupStreamFormat?: 'hls' | 'mp4' | 'mkv' | 'ts' | 'unsupported';
 }
 
 export interface PlayerTarget {
@@ -147,6 +149,8 @@ export interface PlayerTarget {
   banner: string;
   streamUrl?: string;
   streamFormat?: 'hls' | 'mp4' | 'mkv' | 'ts' | 'unsupported';
+  backupStreamUrl?: string;
+  backupStreamFormat?: 'hls' | 'mp4' | 'mkv' | 'ts' | 'unsupported';
   isDemo?: boolean;
   seriesId?: string;
   episodeId?: string;
