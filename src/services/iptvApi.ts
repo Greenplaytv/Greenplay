@@ -85,7 +85,7 @@ async function renewSessionToken(expectedEpoch: number): Promise<boolean> {
 
       // Refresh token silently without clearing cached catalog entries
       inMemoryBearerToken = data.token;
-      console.info('[GreenPlay Auth] Sessão renovada automaticamente');
+      console.info('[Cineva Auth] Sessão renovada automaticamente');
       return true;
     } catch {
       return false;
@@ -149,7 +149,7 @@ async function apiFetch<T>(
 
     const durationMs = Math.round(performance.now() - startedAt);
     const cleanEndpoint = path.split('?')[0];
-    console.info('[GreenPlay API]', {endpoint: cleanEndpoint, status: res.status, durationMs});
+    console.info('[Cineva API]', {endpoint: cleanEndpoint, status: res.status, durationMs});
 
     const data = (await res.json().catch(() => ({}))) as T & {
       error?: string;

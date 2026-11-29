@@ -1192,7 +1192,7 @@ async function xtreamCall<T>(
   const res = await safeFetch(url.toString(), {timeoutMs: XTREAM_TIMEOUT_MS});
   const durationMs = Date.now() - startedAt;
   if (!res.ok) {
-    console.warn('[GreenPlay API] xtream error', {
+    console.warn('[Cineva API] xtream error', {
       action,
       categoryId: extraParams.category_id || 'all',
       status: res.status,
@@ -1201,7 +1201,7 @@ async function xtreamCall<T>(
     throw new Error(`O servidor IPTV respondeu com erro (HTTP ${res.status}).`);
   }
   const json = (await res.json()) as T;
-  console.info('[GreenPlay API] xtream', {
+  console.info('[Cineva API] xtream', {
     action,
     categoryId: extraParams.category_id || 'all',
     durationMs,
@@ -1288,7 +1288,7 @@ async function ensureM3UCatalog(
     }
     const text = await res.text();
     const parsed = parseM3UPlaylistRaw(text);
-    console.info('[GreenPlay API] m3u', {
+    console.info('[Cineva API] m3u', {
       durationMs: Date.now() - startedAt,
       live: parsed.live.items.length,
       movie: parsed.movie.items.length,
@@ -1491,7 +1491,7 @@ async function buildHomeSectionData(
       : materializeMediaItems(collected.slice(-8).reverse(), env),
   ]);
 
-  console.info('[GreenPlay API] home-section', {
+  console.info('[Cineva API] home-section', {
     type,
     categories: categories.length,
     returned: items.length,
@@ -1558,7 +1558,7 @@ async function resolvePlaybackSource(
     }
 
     const proxiedUrl = await createStreamProxyUrl(found.rawStreamUrl, env, streamFormat, type);
-    console.info('[GreenPlay Playback]', {
+    console.info('[Cineva Playback]', {
       mode: 'm3u',
       type,
       id,
@@ -1584,7 +1584,7 @@ async function resolvePlaybackSource(
         createStreamProxyUrl(hlsDirect.streamUrl, env, 'hls', 'live'),
         createStreamProxyUrl(tsDirect.streamUrl, env, 'ts', 'live'),
       ]);
-      console.info('[GreenPlay Playback]', {
+      console.info('[Cineva Playback]', {
         mode: 'xtream',
         type,
         id,
@@ -1605,7 +1605,7 @@ async function resolvePlaybackSource(
         createStreamProxyUrl(hlsDirect.streamUrl, env, 'ts', 'live'),
         createStreamProxyUrl(tsDirect.streamUrl, env, 'ts', 'live'),
       ]);
-      console.info('[GreenPlay Playback]', {
+      console.info('[Cineva Playback]', {
         mode: 'xtream',
         type,
         id,
@@ -1622,7 +1622,7 @@ async function resolvePlaybackSource(
 
     // Fallback directly to MPEG-TS when .m3u8 is unavailable or returns 404/406
     const proxiedTs = await createStreamProxyUrl(tsDirect.streamUrl, env, 'ts', 'live');
-    console.info('[GreenPlay Playback]', {
+    console.info('[Cineva Playback]', {
       mode: 'xtream',
       type,
       id,
@@ -1663,7 +1663,7 @@ async function resolvePlaybackSource(
       resolved.streamFormat,
       'movie',
     );
-    console.info('[GreenPlay Playback]', {
+    console.info('[Cineva Playback]', {
       mode: 'xtream',
       type,
       id: streamId,
@@ -1680,7 +1680,7 @@ async function resolvePlaybackSource(
     resolved.streamFormat,
     'series',
   );
-  console.info('[GreenPlay Playback]', {
+  console.info('[Cineva Playback]', {
     mode: 'xtream',
     type,
     id,
@@ -2447,7 +2447,7 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
       const rawPaged = filtered.slice(start, start + limit);
       const paged = await materializeMediaItems(rawPaged, env);
 
-      console.info('[GreenPlay API] catalog', {
+      console.info('[Cineva API] catalog', {
         type: rawType,
         categoryId,
         page: safePage,
@@ -2579,7 +2579,7 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
             };
 
             if (direct) {
-              console.info('[GreenPlay Playback]', {
+              console.info('[Cineva Playback]', {
                 type: 'movie',
                 id: streamId,
                 format: direct.streamFormat,
@@ -2719,7 +2719,7 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
               seasons,
             };
 
-            console.info('[GreenPlay API] series-detail', {
+            console.info('[Cineva API] series-detail', {
               seriesId: id,
               seasons: seasons.length,
               durationMs: Date.now() - startedAt,

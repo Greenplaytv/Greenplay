@@ -1,7 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="112" fill="#060807"/>
-  <rect x="24" y="24" width="464" height="464" rx="92" fill="#0D1210" stroke="#10B981" stroke-opacity="0.28" stroke-width="4"/>
-  <path d="M188 150C188 139.2 199.8 132.5 209.1 138.1L373.1 236.1C382.1 241.5 382.1 254.5 373.1 259.9L209.1 357.9C199.8 363.5 188 356.8 188 346V150Z" fill="#10B981"/>
-  <path d="M188 150C188 139.2 199.8 132.5 209.1 138.1L306 196L188 266V150Z" fill="#34D399" fill-opacity="0.85"/>
-  <rect x="148" y="392" width="216" height="10" rx="5" fill="#10B981" fill-opacity="0.45"/>
+  <defs>
+    <linearGradient id="cinevaBg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0D1612"/>
+      <stop offset="100%" stop-color="#060807"/>
+    </linearGradient>
+    <linearGradient id="cinevaArc" x1="112" y1="112" x2="360" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="55%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="cinevaPlay" x1="226" y1="186" x2="346" y2="326" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#cinevaBg)"/>
+  <rect x="20" y="20" width="472" height="472" rx="96" stroke="#10B981" stroke-opacity="0.28" stroke-width="4"/>
+  <!-- Cineva C-Aperture Blades -->
+  <path d="M355 152C326 121 284 102 238 102C149.6 102 78 173.6 78 262C78 350.4 149.6 422 238 422C284 422 326 403 355 372L312 330C294 349 268 361 238 361C183.3 361 139 316.7 139 262C139 207.3 183.3 163 238 163C268 163 294 175 312 194L355 152Z" fill="url(#cinevaArc)"/>
+  <!-- Precision Shutter Cuts -->
+  <path d="M174 118L238 166" stroke="#060807" stroke-width="10" stroke-linecap="round"/>
+  <path d="M94 214L154 206" stroke="#060807" stroke-width="10" stroke-linecap="round"/>
+  <path d="M96 322L152 296" stroke="#060807" stroke-width="10" stroke-linecap="round"/>
+  <path d="M180 408L216 356" stroke="#060807" stroke-width="10" stroke-linecap="round"/>
+  <!-- Glowing Center Play Prism -->
+  <path d="M228 202C228 193.5 237.2 188.2 244.6 192.5L346.6 252.5C353.9 256.8 353.9 267.2 346.6 271.5L244.6 331.5C237.2 335.8 228 330.5 228 322V202Z" fill="url(#cinevaPlay)"/>
 </svg>

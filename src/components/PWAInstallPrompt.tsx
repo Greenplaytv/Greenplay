@@ -14,7 +14,7 @@ export const PWAInstallPrompt: React.FC<{compact?: boolean}> = ({compact = false
         type="button"
         onClick={install}
         className="inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-emerald-300 text-xs font-medium hover:bg-emerald-500/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-        title="Instalar GreenPlay TV como aplicativo"
+        title="Instalar Cineva como aplicativo"
       >
         <Download className="h-4 w-4 shrink-0" />
         {!compact && <span>Instalar app</span>}

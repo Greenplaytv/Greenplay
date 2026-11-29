@@ -530,7 +530,7 @@ export default function App() {
   if (checkingSession) {
     return (
       <div className="min-h-screen bg-[#060807] text-[#F3F6F4] flex flex-col items-center justify-center px-6">
-        <BrandLogo size="lg" />
+        <BrandLogo size="lg" showTagline />
         <div className="mt-6 flex items-center gap-2.5 text-sm text-[#98A69E]">
           <span className="w-4 h-4 rounded-full border-2 border-[#00E676]/30 border-t-[#00E676] animate-spin" />
           <span>Restaurando sua conexão IPTV...</span>
@@ -668,7 +668,7 @@ export default function App() {
 
       <footer className="hidden md:block border-t border-white/[0.06] py-6 px-10 text-xs text-[#6E7D75]">
         <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-4">
-          <span>GreenPlay TV — Plataforma de Streaming IPTV</span>
+          <span>Cineva — Seu entretenimento em um só lugar.</span>
           <div className="flex items-center gap-4">
             {session.mode !== 'demo' && (
               <ValidityCountdown

@@ -426,7 +426,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       }
 
       const currentRetries = autoRetryCountRef.current;
-      console.warn('[GreenPlay Player] Playback error', {
+      console.warn('[Cineva Player] Playback error', {
         errorType: category,
         format: formatLabel,
         attempt: currentRetries + 1,
@@ -547,7 +547,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       const redactedUrl = redactStreamUrlForLog(src);
       const attemptNumber = autoRetryCountRef.current + 1;
 
-      console.info('[GreenPlay Player] Initializing', {
+      console.info('[Cineva Player] Initializing', {
         mediaType: target.mediaType,
         id: target.episodeId || target.id,
         format,
@@ -1302,7 +1302,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             </h3>
             <p className="mt-2.5 text-sm text-[#9CA8A2] leading-relaxed">
               {target.isDemo
-                ? 'Este título faz parte do catálogo de demonstração visual do GreenPlay TV. Conecte sua lista IPTV real (Xtream Codes ou M3U) para assistir a transmissões e vídeos.'
+                ? 'Este título faz parte do catálogo de demonstração visual do Cineva. Conecte sua lista IPTV real (Xtream Codes ou M3U) para assistir a transmissões e vídeos.'
                 : 'Nenhuma fonte de vídeo compatível foi encontrada para este conteúdo no momento.'}
             </p>
             <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">

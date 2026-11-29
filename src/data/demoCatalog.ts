@@ -36,7 +36,7 @@ export const DEMO_MOVIES: MediaItem[] = [
     type: 'movie',
     title: 'Observatório do Atlântico (Demonstração)',
     description:
-      'Conteúdo de demonstração para ilustrar a interface do GreenPlay TV. Conecte sua lista IPTV real para carregar filmes e transmissões oficiais do seu provedor.',
+      'Conteúdo de demonstração para ilustrar a interface do Cineva. Conecte sua lista IPTV real para carregar filmes e transmissões oficiais do seu provedor.',
     poster: POSTER_CHRONICLE,
     banner: HERO_BACKDROP,
     genres: ['Drama & Mistério', 'Suspense'],

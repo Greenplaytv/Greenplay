@@ -153,7 +153,7 @@ async function startServer() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`GreenPlay TV local preview listening on http://0.0.0.0:${PORT}`);
+    console.log(`Cineva local preview listening on http://0.0.0.0:${PORT}`);
   });
 }
 

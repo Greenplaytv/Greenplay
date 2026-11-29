@@ -21,10 +21,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'GreenPlay TV',
-          short_name: 'GreenPlay',
+          name: 'Cineva',
+          short_name: 'Cineva',
           description:
-            'Plataforma de streaming para filmes, séries, episódios e TV ao vivo compatível com IPTV Xtream Codes e M3U.',
+            'Seu entretenimento em um só lugar. Plataforma de streaming para filmes, séries, episódios e TV ao vivo compatível com IPTV Xtream Codes e M3U.',
           theme_color: '#060807',
           background_color: '#060807',
           display: 'standalone',

@@ -119,18 +119,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       <div className="relative hidden lg:flex lg:w-1/2 xl:w-[54%] overflow-hidden bg-[#090E0C]">
         <img
           src="/src/assets/images/hero_cinema_backdrop_1795629635479.jpg"
-          alt="Ambiente cinematográfico GreenPlay TV"
+          alt="Ambiente cinematográfico Cineva"
           className="absolute inset-0 w-full h-full object-cover opacity-75"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#060807] via-[#060807]/50 to-[#060807]/30" />
         <div className="absolute inset-0 bg-gradient-to-r from-transparent to-[#060807]" />
 
         <div className="relative z-10 flex flex-col justify-between p-12 xl:p-16 w-full">
-          <BrandLogo size="lg" />
+          <BrandLogo size="lg" showTagline />
 
           <div className="max-w-lg">
             <p className="text-xs font-medium tracking-wider uppercase text-emerald-400 mb-3">
-              Streaming sob demanda e canais ao vivo
+              Seu entretenimento em um só lugar.
             </p>
             <h1 className="font-display text-4xl xl:text-5xl font-bold tracking-tight text-[#F3F6F4] leading-[1.1] [text-wrap:balance]">
               Sua lista IPTV com experiência de cinema.
@@ -146,7 +146,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       <div className="flex-1 flex flex-col justify-center px-4 py-10 sm:px-8 lg:px-14 xl:px-20">
         <div className="w-full max-w-md mx-auto">
           <div className="lg:hidden mb-8">
-            <BrandLogo size="lg" />
+            <BrandLogo size="lg" showTagline />
           </div>
 
           <div className="mb-7">

@@ -223,7 +223,7 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
           </h2>
           <p className="mt-3 text-sm text-[#9CA8A2] leading-relaxed max-w-lg mx-auto">
             {isDemoMode
-              ? 'O GreenPlay TV não exibe canais fictícios ou transmissões sem fonte legítima. Conecte suas credenciais IPTV (Xtream Codes ou lista M3U) ou configure uma playlist autorizada no servidor.'
+              ? 'O Cineva não exibe canais fictícios ou transmissões sem fonte legítima. Conecte suas credenciais IPTV (Xtream Codes ou lista M3U) ou configure uma playlist autorizada no servidor.'
               : 'Nenhum canal corresponde ao filtro ou busca informada.'}
           </p>
           {isDemoMode && (
