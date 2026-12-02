@@ -415,11 +415,16 @@ async function safeFetchWithUrl(
     maxRedirects?: number;
     signal?: AbortSignal;
     keepAliveStreaming?: boolean;
+    userAgent?: string;
+    method?: 'GET' | 'HEAD';
   } = {},
 ): Promise<{response: Response; finalUrl: string}> {
   const maxRedirects = options.maxRedirects ?? 5;
   let currentUrl = targetUrl;
   const connectTimeoutMs = options.timeoutMs ?? 15000;
+  const userAgent =
+    options.userAgent ||
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
   for (let hop = 0; hop <= maxRedirects; hop++) {
     const validated = await validateExternalUrl(currentUrl);
@@ -441,11 +446,10 @@ async function safeFetchWithUrl(
     let res: Response;
     try {
       res = await fetch(validated.toString(), {
-        method: 'GET',
+        method: options.method || 'GET',
         redirect: 'manual',
         headers: {
-          'User-Agent':
-            'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+          'User-Agent': userAgent,
           Accept: options.keepAliveStreaming ? '*/*' : 'application/json, text/plain, */*',
           ...(options.headers || {}),
         },
@@ -458,10 +462,6 @@ async function safeFetchWithUrl(
         options.signal.removeEventListener('abort', onExternalAbort);
       }
       throw err;
-    }
-
-    if (!options.keepAliveStreaming && options.signal) {
-      // Keep abort wired for standard non-streaming fetches too until caller finishes
     }
 
     if (res.status >= 300 && res.status < 400) {
@@ -488,6 +488,76 @@ async function safeFetch(
 ): Promise<Response> {
   const {response} = await safeFetchWithUrl(targetUrl, options);
   return response;
+}
+
+const STREAM_FALLBACK_USER_AGENTS = [
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+  'VLC/3.0.20 LibVLC/3.0.20',
+  'Lavf/60.16.100',
+];
+
+async function fetchStreamWithFallback(
+  targetUrl: string,
+  options: {
+    timeoutMs?: number;
+    headers?: Record<string, string>;
+    signal?: AbortSignal;
+    mediaType?: MediaType;
+  } = {},
+): Promise<{response: Response; finalUrl: string}> {
+  let activeHeaders = options.headers ? {...options.headers} : undefined;
+  let lastResult = await safeFetchWithUrl(targetUrl, {
+    timeoutMs: options.timeoutMs ?? 15000,
+    headers: activeHeaders,
+    signal: options.signal,
+    keepAliveStreaming: true,
+    userAgent: STREAM_FALLBACK_USER_AGENTS[0],
+  });
+
+  if (lastResult.response.status === 416 && activeHeaders?.Range) {
+    await lastResult.response.body?.cancel().catch(() => {});
+    const withoutRange = {...activeHeaders};
+    delete withoutRange.Range;
+    delete withoutRange['If-Range'];
+    activeHeaders = Object.keys(withoutRange).length > 0 ? withoutRange : undefined;
+    lastResult = await safeFetchWithUrl(targetUrl, {
+      timeoutMs: options.timeoutMs ?? 15000,
+      headers: activeHeaders,
+      signal: options.signal,
+      keepAliveStreaming: true,
+      userAgent: STREAM_FALLBACK_USER_AGENTS[0],
+    });
+  }
+
+  const shouldRetryAlternateUa = (status: number) =>
+    status === 401 ||
+    status === 403 ||
+    status === 405 ||
+    status === 406 ||
+    (status === 404 && options.mediaType !== 'live');
+
+  if (shouldRetryAlternateUa(lastResult.response.status)) {
+    for (let i = 1; i < STREAM_FALLBACK_USER_AGENTS.length; i++) {
+      if (options.signal?.aborted) break;
+      await lastResult.response.body?.cancel().catch(() => {});
+      const attempt = await safeFetchWithUrl(targetUrl, {
+        timeoutMs: Math.min(options.timeoutMs ?? 15000, 8000),
+        headers: activeHeaders,
+        signal: options.signal,
+        keepAliveStreaming: true,
+        userAgent: STREAM_FALLBACK_USER_AGENTS[i],
+      });
+      lastResult = attempt;
+      if (attempt.response.ok) {
+        break;
+      }
+      if (!shouldRetryAlternateUa(attempt.response.status)) {
+        break;
+      }
+    }
+  }
+
+  return lastResult;
 }
 
 // --- Stream Format, URL Redaction & Image Proxy Helpers ---
@@ -588,6 +658,79 @@ function shouldProxyStreamUrl(rawUrl: string, mediaType?: MediaType): boolean {
   return false;
 }
 
+function getProxyExtForFormat(format?: StreamFormatType, rawUrl?: string): string {
+  if (format === 'hls') return '.m3u8';
+  if (format === 'ts') return '.ts';
+  if (format === 'mp4') {
+    const clean = (rawUrl || '').split('?')[0].split('#')[0].toLowerCase();
+    if (clean.endsWith('.webm')) return '.webm';
+    if (clean.endsWith('.mov')) return '.mov';
+    if (clean.endsWith('.m4v')) return '.m4v';
+    return '.mp4';
+  }
+  if (format === 'mkv') return '.mkv';
+  return '';
+}
+
+function isEbmlMkvHeader(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 4 &&
+    bytes[0] === 0x1a &&
+    bytes[1] === 0x45 &&
+    bytes[2] === 0xdf &&
+    bytes[3] === 0xa3
+  );
+}
+
+function isMp4FtypHeader(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 8 &&
+    bytes[4] === 0x66 &&
+    bytes[5] === 0x74 &&
+    bytes[6] === 0x79 &&
+    bytes[7] === 0x70
+  );
+}
+
+function resolveStreamContentType(
+  rawCt: string,
+  payloadFormat: StreamFormatType | undefined,
+  finalUrl: string,
+  firstChunk?: Uint8Array,
+): string {
+  if (firstChunk && firstChunk.length > 0) {
+    if (firstChunk[0] === 0x47) return 'video/mp2t';
+    if (isMp4FtypHeader(firstChunk)) return 'video/mp4';
+    if (isEbmlMkvHeader(firstChunk)) return 'video/x-matroska';
+  }
+
+  const lower = rawCt.trim().toLowerCase();
+  const isGenericCt =
+    !lower ||
+    lower === 'application/octet-stream' ||
+    lower === 'binary/octet-stream' ||
+    lower.startsWith('text/plain');
+
+  if (!isGenericCt) {
+    return rawCt;
+  }
+
+  const cleanFinalPath = finalUrl.split('?')[0].split('#')[0].toLowerCase();
+  if (cleanFinalPath.endsWith('.m3u8')) return 'application/vnd.apple.mpegurl';
+  if (cleanFinalPath.endsWith('.ts')) return 'video/mp2t';
+  if (cleanFinalPath.endsWith('.mp4') || cleanFinalPath.endsWith('.m4v')) return 'video/mp4';
+  if (cleanFinalPath.endsWith('.webm')) return 'video/webm';
+  if (cleanFinalPath.endsWith('.mov')) return 'video/quicktime';
+  if (cleanFinalPath.endsWith('.mkv')) return 'video/x-matroska';
+
+  if (payloadFormat === 'hls') return 'application/vnd.apple.mpegurl';
+  if (payloadFormat === 'ts') return 'video/mp2t';
+  if (payloadFormat === 'mp4') return 'video/mp4';
+  if (payloadFormat === 'mkv') return 'video/x-matroska';
+
+  return 'application/octet-stream';
+}
+
 async function createStreamProxyUrl(
   rawUrl: string,
   env: WorkerEnv,
@@ -606,19 +749,25 @@ async function createStreamProxyUrl(
     exp: Math.floor(Date.now() / 1000) + STREAM_TOKEN_TTL_SEC,
   };
   const signed = await encryptToken(payload, env);
-  return `/api/iptv/stream?st=${encodeURIComponent(signed)}`;
+  const extSuffix = getProxyExtForFormat(format, trimmed);
+  return `/api/iptv/stream${extSuffix}?st=${encodeURIComponent(signed)}`;
 }
 
 async function probeStreamCandidate(
   candidateUrl: string,
   timeoutMs = 4500,
   signal?: AbortSignal,
+  options: {rangeBytes?: number; mediaTypeHint?: MediaType} = {},
 ): Promise<{ok: boolean; status?: number; format?: StreamFormatType; finalUrl: string}> {
   try {
-    const {response, finalUrl} = await safeFetchWithUrl(candidateUrl, {
+    const reqHeaders = options.rangeBytes
+      ? {Range: `bytes=0-${options.rangeBytes}`}
+      : undefined;
+    const {response, finalUrl} = await fetchStreamWithFallback(candidateUrl, {
       timeoutMs,
       signal,
-      keepAliveStreaming: true,
+      headers: reqHeaders,
+      mediaType: options.mediaTypeHint,
     });
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
@@ -626,6 +775,10 @@ async function probeStreamCandidate(
     }
 
     const ct = (response.headers.get('content-type') || '').toLowerCase();
+    if (ct.includes('text/html') || ct.includes('application/json') || ct.includes('application/xml')) {
+      await response.body?.cancel().catch(() => {});
+      return {ok: false, status: 502, finalUrl};
+    }
     if (ct.includes('mpegurl') || ct.includes('x-mpegurl')) {
       await response.body?.cancel().catch(() => {});
       return {ok: true, format: 'hls', finalUrl};
@@ -634,7 +787,7 @@ async function probeStreamCandidate(
       await response.body?.cancel().catch(() => {});
       return {ok: true, format: 'ts', finalUrl};
     }
-    if (ct.includes('mp4') || ct.includes('webm')) {
+    if (ct.includes('mp4') || ct.includes('webm') || ct.includes('quicktime')) {
       await response.body?.cancel().catch(() => {});
       return {ok: true, format: 'mp4', finalUrl};
     }
@@ -645,40 +798,45 @@ async function probeStreamCandidate(
 
     const reader = response.body?.getReader();
     if (!reader) {
-      return {ok: true, format: detectStreamFormat(finalUrl, 'live'), finalUrl};
+      return {
+        ok: true,
+        format: detectStreamFormat(finalUrl, options.mediaTypeHint || 'live'),
+        finalUrl,
+      };
     }
     try {
       const {value} = await reader.read();
       await reader.cancel().catch(() => {});
       if (value && value.length > 0) {
         const prefixText = textDecoder
-          .decode(value.subarray(0, Math.min(64, value.length)))
+          .decode(value.subarray(0, Math.min(96, value.length)))
           .replace(/^\uFEFF/, '')
           .trimStart();
         if (prefixText.startsWith('#EXTM3U')) {
           return {ok: true, format: 'hls', finalUrl};
         }
-        if (/^(<!doctype|<html|\{)/i.test(prefixText)) {
+        if (/^(<!doctype|<html|<\?xml|\{)/i.test(prefixText)) {
           return {ok: false, status: 502, finalUrl};
         }
         if (value[0] === 0x47) {
           return {ok: true, format: 'ts', finalUrl};
         }
-        if (
-          value.length >= 8 &&
-          value[4] === 0x66 &&
-          value[5] === 0x74 &&
-          value[6] === 0x79 &&
-          value[7] === 0x70
-        ) {
+        if (isMp4FtypHeader(value)) {
           return {ok: true, format: 'mp4', finalUrl};
+        }
+        if (isEbmlMkvHeader(value)) {
+          return {ok: true, format: 'mkv', finalUrl};
         }
       }
     } catch {
       await reader.cancel().catch(() => {});
     }
 
-    return {ok: true, format: detectStreamFormat(finalUrl, 'live'), finalUrl};
+    return {
+      ok: true,
+      format: detectStreamFormat(finalUrl, options.mediaTypeHint || 'live'),
+      finalUrl,
+    };
   } catch {
     return {ok: false, finalUrl: candidateUrl};
   }
@@ -703,7 +861,8 @@ async function mintChildProxyUrl(
     exp: Math.floor(Date.now() / 1000) + STREAM_TOKEN_TTL_SEC,
   };
   const signed = await encryptToken(payload, env);
-  return `/api/iptv/stream?st=${encodeURIComponent(signed)}`;
+  const extSuffix = getProxyExtForFormat(childFormat, resolved);
+  return `/api/iptv/stream${extSuffix}?st=${encodeURIComponent(signed)}`;
 }
 
 async function rewriteM3u8Manifest(
@@ -784,11 +943,11 @@ async function handleStreamProxyRequest(
   let upstreamRes: Response;
   let finalUrl: string;
   try {
-    const fetched = await safeFetchWithUrl(payload.url, {
+    const fetched = await fetchStreamWithFallback(payload.url, {
       timeoutMs: 15000,
       headers: upstreamHeaders,
       signal: request.signal,
-      keepAliveStreaming: true,
+      mediaType: payload.mediaType,
     });
     upstreamRes = fetched.response;
     finalUrl = fetched.finalUrl;
@@ -812,6 +971,52 @@ async function handleStreamProxyRequest(
   const lowerCt = rawCt.toLowerCase();
   const cleanFinalPath = finalUrl.split('?')[0].split('#')[0].toLowerCase();
 
+  if (
+    lowerCt.includes('text/html') ||
+    lowerCt.includes('application/json') ||
+    lowerCt.includes('application/xml')
+  ) {
+    await upstreamRes.body.cancel().catch(() => {});
+    return jsonResponse(
+      {error: 'O servidor IPTV retornou uma resposta inválida em vez do fluxo de vídeo.'},
+      502,
+    );
+  }
+
+  const copyMediaHeaders = (targetHeaders: Headers, resolvedCt: string) => {
+    targetHeaders.set('Content-Type', resolvedCt);
+    targetHeaders.set('Cache-Control', 'no-store');
+    targetHeaders.set('Content-Disposition', 'inline');
+    if (upstreamRes.status === 206 || upstreamRes.headers.get('accept-ranges')) {
+      targetHeaders.set(
+        'Accept-Ranges',
+        upstreamRes.headers.get('accept-ranges') || 'bytes',
+      );
+    }
+    const hasContentEncoding = Boolean(upstreamRes.headers.get('content-encoding'));
+    for (const h of ['content-range', 'etag', 'last-modified']) {
+      const val = upstreamRes.headers.get(h);
+      if (val) targetHeaders.set(h, val);
+    }
+    if (!hasContentEncoding) {
+      const len = upstreamRes.headers.get('content-length');
+      if (len) targetHeaders.set('Content-Length', len);
+    }
+  };
+
+  if (request.method.toUpperCase() === 'HEAD') {
+    await upstreamRes.body.cancel().catch(() => {});
+    const headers = new Headers();
+    copyMediaHeaders(
+      headers,
+      resolveStreamContentType(rawCt, payload.format, finalUrl),
+    );
+    return new Response(null, {
+      status: upstreamRes.status,
+      headers,
+    });
+  }
+
   const looksLikeBinaryMedia =
     upstreamRes.status === 206 ||
     lowerCt.startsWith('video/') ||
@@ -833,12 +1038,10 @@ async function handleStreamProxyRequest(
 
   if (!mightBeManifest) {
     const headers = new Headers();
-    headers.set('Content-Type', rawCt || (payload.format === 'ts' ? 'video/mp2t' : 'application/octet-stream'));
-    headers.set('Cache-Control', 'no-store');
-    for (const h of ['content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']) {
-      const val = upstreamRes.headers.get(h);
-      if (val) headers.set(h, val);
-    }
+    copyMediaHeaders(
+      headers,
+      resolveStreamContentType(rawCt, payload.format, finalUrl),
+    );
     return new Response(upstreamRes.body, {
       status: upstreamRes.status,
       headers,
@@ -887,7 +1090,15 @@ async function handleStreamProxyRequest(
     });
   }
 
-  // Binary payload (e.g., raw MPEG-TS served with text/plain or octet-stream): prepend peeked chunk and stream continuously
+  if (/^(<!doctype|<html|<\?xml|\{)/i.test(headText)) {
+    await reader.cancel().catch(() => {});
+    return jsonResponse(
+      {error: 'O servidor IPTV retornou HTML ou erro em vez do arquivo de vídeo.'},
+      502,
+    );
+  }
+
+  // Binary payload (e.g., MP4/MKV/MPEG-TS served with octet-stream or missing Content-Type): prepend peeked chunk and stream continuously
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(firstChunk);
@@ -912,19 +1123,10 @@ async function handleStreamProxyRequest(
   });
 
   const headers = new Headers();
-  const isTsSync = firstChunk[0] === 0x47;
-  const resolvedCt =
-    isTsSync || payload.format === 'ts'
-      ? 'video/mp2t'
-      : rawCt && !lowerCt.includes('text/plain')
-        ? rawCt
-        : 'application/octet-stream';
-  headers.set('Content-Type', resolvedCt);
-  headers.set('Cache-Control', 'no-store');
-  for (const h of ['content-length', 'content-range', 'accept-ranges']) {
-    const val = upstreamRes.headers.get(h);
-    if (val) headers.set(h, val);
-  }
+  copyMediaHeaders(
+    headers,
+    resolveStreamContentType(rawCt, payload.format, finalUrl, firstChunk),
+  );
 
   return new Response(stream, {
     status: upstreamRes.status,
@@ -1532,6 +1734,135 @@ function buildDirectXtreamUrl(
   };
 }
 
+async function resolveVodWithCandidates(
+  session: SessionTokenPayload,
+  type: 'movie' | 'series',
+  id: string,
+  candidates: Array<{url: string; format: StreamFormatType}>,
+  env: WorkerEnv,
+  signal?: AbortSignal,
+): Promise<PlaybackSourceResponse> {
+  const seen = new Set<string>();
+  const unique = candidates.filter((c) => {
+    if (!c.url || seen.has(c.url)) return false;
+    seen.add(c.url);
+    return true;
+  });
+
+  let lastStatus: number | undefined;
+  let primaryMkvCandidate: {url: string; format: StreamFormatType} | null = null;
+
+  for (let i = 0; i < unique.length; i++) {
+    if (signal?.aborted) break;
+    const candidate = unique[i];
+    const probed = await probeStreamCandidate(candidate.url, 5000, signal, {
+      rangeBytes: 65535,
+      mediaTypeHint: type,
+    });
+
+    if (!probed.ok) {
+      if (probed.status) lastStatus = probed.status;
+      continue;
+    }
+
+    const effectiveFormat = probed.format || candidate.format;
+
+    if (effectiveFormat === 'mp4' || effectiveFormat === 'hls') {
+      const proxiedPrimary = await createStreamProxyUrl(
+        candidate.url,
+        env,
+        effectiveFormat,
+        type,
+      );
+      let backupStreamUrl: string | undefined;
+      let backupStreamFormat: StreamFormatType | undefined;
+      if (primaryMkvCandidate) {
+        backupStreamUrl = await createStreamProxyUrl(
+          primaryMkvCandidate.url,
+          env,
+          primaryMkvCandidate.format,
+          type,
+        );
+        backupStreamFormat = primaryMkvCandidate.format;
+      }
+      console.info('[Cineva Playback]', {
+        mode: session.mode,
+        type,
+        id,
+        format: effectiveFormat,
+        attemptCandidate: i + 1,
+        url: redactUrlForLog(candidate.url),
+      });
+      return {
+        streamUrl: proxiedPrimary,
+        streamFormat: effectiveFormat,
+        ...(backupStreamUrl ? {backupStreamUrl, backupStreamFormat} : {}),
+      };
+    }
+
+    if (effectiveFormat === 'mkv' && !primaryMkvCandidate) {
+      primaryMkvCandidate = {url: candidate.url, format: 'mkv'};
+      // Continue briefly to check if .m3u8 or .mp4 alternative exists on the provider
+      continue;
+    }
+  }
+
+  if (primaryMkvCandidate) {
+    const proxiedMkv = await createStreamProxyUrl(
+      primaryMkvCandidate.url,
+      env,
+      primaryMkvCandidate.format,
+      type,
+    );
+    console.info('[Cineva Playback]', {
+      mode: session.mode,
+      type,
+      id,
+      format: primaryMkvCandidate.format,
+      url: redactUrlForLog(primaryMkvCandidate.url),
+    });
+    return {
+      streamUrl: proxiedMkv,
+      streamFormat: primaryMkvCandidate.format,
+    };
+  }
+
+  if (lastStatus === 401 || lastStatus === 403) {
+    throw new UpstreamFetchError(
+      `O servidor IPTV recusou o acesso ao conteúdo (HTTP ${lastStatus}).`,
+      lastStatus,
+    );
+  }
+  if (lastStatus === 404 || lastStatus === 410) {
+    throw new UpstreamFetchError(
+      `O arquivo de vídeo não foi encontrado no servidor IPTV (HTTP ${lastStatus}).`,
+      404,
+    );
+  }
+  if (lastStatus && lastStatus >= 500) {
+    throw new UpstreamFetchError(
+      `O servidor IPTV retornou erro ao carregar o vídeo (HTTP ${lastStatus}).`,
+      502,
+    );
+  }
+
+  // Final fallback without blocking playback if probe timed out
+  const fallback = unique[0];
+  if (fallback) {
+    const proxiedFallback = await createStreamProxyUrl(
+      fallback.url,
+      env,
+      fallback.format,
+      type,
+    );
+    return {
+      streamUrl: proxiedFallback,
+      streamFormat: fallback.format,
+    };
+  }
+  throw new Error('Fonte de reprodução não encontrada.');
+}
+
 async function resolvePlaybackSource(
   session: SessionTokenPayload,
   type: MediaType,
@@ -1541,7 +1872,8 @@ async function resolvePlaybackSource(
 ): Promise<PlaybackSourceResponse> {
   if (session.mode === 'm3u') {
     const catalog = await ensureM3UCatalog(session, type);
-    const found = catalog.items.find((item) => item.id === id);
+    const normalizedM3uId = type === 'series' ? id.replace(/-ep\d+$/, '') : id;
+    const found = catalog.items.find((item) => item.id === id || item.id === normalizedM3uId);
     if (!found?.rawStreamUrl) {
       throw new Error('Fonte de reprodução não encontrada na lista M3U.');
     }
@@ -1552,6 +1884,28 @@ async function resolvePlaybackSource(
 
     if (type === 'live' && !hasExplicitExt) {
       const probed = await probeStreamCandidate(found.rawStreamUrl, 4000, signal);
+      if (probed.ok && probed.format) {
+        streamFormat = probed.format;
+      }
+    } else if (type !== 'live') {
+      const probed = await probeStreamCandidate(found.rawStreamUrl, 5000, signal, {
+        rangeBytes: 65535,
+        mediaTypeHint: type,
+      });
+      if (!probed.ok && probed.status) {
+        if (probed.status === 404 || probed.status === 410) {
+          throw new UpstreamFetchError(
+            `O arquivo de vídeo não foi encontrado no servidor IPTV (HTTP ${probed.status}).`,
+            404,
+          );
+        }
+        if (probed.status === 401 || probed.status === 403) {
+          throw new UpstreamFetchError(
+            `O servidor IPTV recusou o acesso ao conteúdo (HTTP ${probed.status}).`,
+            probed.status,
+          );
+        }
+      }
       if (probed.ok && probed.format) {
         streamFormat = probed.format;
       }
@@ -1636,58 +1990,107 @@ async function resolvePlaybackSource(
     };
   }
 
+  const scopeHash = await getSessionScopeHash(session);
+
   if (type === 'movie') {
-    let streamId = id;
-    let ext = 'mp4';
-    try {
-      const vodInfo = await xtreamCall<{movie_data?: Record<string, unknown>}>(
-        session,
-        'get_vod_info',
-        {vod_id: id},
-      );
-      if (vodInfo?.movie_data) {
-        if (vodInfo.movie_data.stream_id) {
-          streamId = String(vodInfo.movie_data.stream_id);
+    const cachedMeta = await getCachedJson<{
+      streamId: string;
+      ext: string;
+      directSource?: string;
+    }>(`mov-meta-${scopeHash}-${id}`);
+
+    let streamId = cachedMeta?.streamId || id;
+    let ext = cachedMeta?.ext || 'mp4';
+    let directSource = cachedMeta?.directSource || '';
+
+    if (!cachedMeta) {
+      try {
+        const vodInfo = await xtreamCall<{movie_data?: Record<string, unknown>}>(
+          session,
+          'get_vod_info',
+          {vod_id: id},
+        );
+        if (vodInfo?.movie_data) {
+          if (vodInfo.movie_data.stream_id) {
+            streamId = String(vodInfo.movie_data.stream_id);
+          }
+          if (vodInfo.movie_data.container_extension) {
+            ext = String(vodInfo.movie_data.container_extension);
+          }
+          if (typeof vodInfo.movie_data.direct_source === 'string') {
+            directSource = vodInfo.movie_data.direct_source.trim();
+          }
+          await setCachedJson(`mov-meta-${scopeHash}-${id}`, {
+            streamId,
+            ext,
+            ...(directSource ? {directSource} : {}),
+          });
         }
-        if (vodInfo.movie_data.container_extension) {
-          ext = String(vodInfo.movie_data.container_extension);
-        }
+      } catch {
+        // Fallback to default mp4 with requested id if get_vod_info is temporarily unavailable
       }
-    } catch {
-      // Fallback to default mp4 with requested id if get_vod_info is temporarily unavailable
     }
-    const resolved = buildDirectXtreamUrl(session, 'movie', streamId, ext);
-    const proxiedUrl = await createStreamProxyUrl(
-      resolved.streamUrl,
-      env,
-      resolved.streamFormat,
-      'movie',
-    );
-    console.info('[Cineva Playback]', {
-      mode: 'xtream',
-      type,
-      id: streamId,
-      format: resolved.streamFormat,
-      url: redactUrlForLog(resolved.streamUrl),
-    });
-    return {streamUrl: proxiedUrl, streamFormat: resolved.streamFormat};
+
+    const candidates: Array<{url: string; format: StreamFormatType}> = [
+      (() => {
+        const d = buildDirectXtreamUrl(session, 'movie', streamId, ext);
+        return {url: d.streamUrl, format: d.streamFormat};
+      })(),
+    ];
+    if (directSource && /^https?:\/\//i.test(directSource)) {
+      candidates.push({url: directSource, format: detectStreamFormat(directSource, 'movie')});
+    }
+    const cleanExt = ext.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (cleanExt !== 'mp4') {
+      const mp4Alt = buildDirectXtreamUrl(session, 'movie', streamId, 'mp4');
+      candidates.push({url: mp4Alt.streamUrl, format: 'mp4'});
+    }
+    if (cleanExt !== 'm3u8') {
+      const hlsAlt = buildDirectXtreamUrl(session, 'movie', streamId, 'm3u8');
+      candidates.push({url: hlsAlt.streamUrl, format: 'hls'});
+    }
+    if (cleanExt !== 'mkv') {
+      const mkvAlt = buildDirectXtreamUrl(session, 'movie', streamId, 'mkv');
+      candidates.push({url: mkvAlt.streamUrl, format: 'mkv'});
+    }
+
+    return resolveVodWithCandidates(session, 'movie', streamId, candidates, env, signal);
   }
 
-  const resolved = buildDirectXtreamUrl(session, 'series', id, 'mp4');
-  const proxiedUrl = await createStreamProxyUrl(
-    resolved.streamUrl,
-    env,
-    resolved.streamFormat,
-    'series',
-  );
-  console.info('[Cineva Playback]', {
-    mode: 'xtream',
-    type,
-    id,
-    format: resolved.streamFormat,
-    url: redactUrlForLog(resolved.streamUrl),
-  });
-  return {streamUrl: proxiedUrl, streamFormat: resolved.streamFormat};
+  const epMeta = await getCachedJson<{
+    seriesId?: string;
+    ext?: string;
+    directSource?: string;
+  }>(`ep-meta-${scopeHash}-${id}`);
+
+  const epExt = epMeta?.ext || 'mp4';
+  const cleanEpExt = epExt.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const epCandidates: Array<{url: string; format: StreamFormatType}> = [
+    (() => {
+      const d = buildDirectXtreamUrl(session, 'series', id, epExt);
+      return {url: d.streamUrl, format: d.streamFormat};
+    })(),
+  ];
+  if (epMeta?.directSource && /^https?:\/\//i.test(epMeta.directSource)) {
+    epCandidates.push({
+      url: epMeta.directSource,
+      format: detectStreamFormat(epMeta.directSource, 'series'),
+    });
+  }
+  if (cleanEpExt !== 'mp4') {
+    const mp4Alt = buildDirectXtreamUrl(session, 'series', id, 'mp4');
+    epCandidates.push({url: mp4Alt.streamUrl, format: 'mp4'});
+  }
+  if (cleanEpExt !== 'm3u8') {
+    const hlsAlt = buildDirectXtreamUrl(session, 'series', id, 'm3u8');
+    epCandidates.push({url: hlsAlt.streamUrl, format: 'hls'});
+  }
+  if (cleanEpExt !== 'mkv') {
+    const mkvAlt = buildDirectXtreamUrl(session, 'series', id, 'mkv');
+    epCandidates.push({url: mkvAlt.streamUrl, format: 'mkv'});
+  }
+
+  return resolveVodWithCandidates(session, 'series', id, epCandidates, env, signal);
 }
 
 // --- Response, Cookie, Expiration & Security Helpers ---
@@ -2201,7 +2604,10 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
     }
 
     // Encrypted stream proxy (resolves HTTP streams over HTTPS, rewrites HLS manifests, hides IPTV credentials)
-    if (pathname === '/api/iptv/stream' && (method === 'GET' || method === 'HEAD')) {
+    if (
+      (pathname === '/api/iptv/stream' || pathname.startsWith('/api/iptv/stream.')) &&
+      (method === 'GET' || method === 'HEAD')
+    ) {
       return handleStreamProxyRequest(request, url, env);
     }
 
@@ -2545,6 +2951,10 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
             const ext = String(
               movieData.container_extension || baseRaw?.containerExt || 'mp4',
             );
+            const directSource =
+              typeof movieData.direct_source === 'string'
+                ? movieData.direct_source.trim()
+                : '';
             const direct =
               session.serverUrl && session.username && session.password
                 ? buildDirectXtreamUrl(session, 'movie', streamId, ext)
@@ -2552,6 +2962,12 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
             const proxiedMovieUrl = direct
               ? await createStreamProxyUrl(direct.streamUrl, env, direct.streamFormat, 'movie')
               : undefined;
+
+            await setCachedJson(`mov-meta-${scopeHash}-${id}`, {
+              streamId,
+              ext,
+              ...(directSource ? {directSource} : {}),
+            });
 
             const enriched: MediaItem = {
               id,
@@ -2644,6 +3060,8 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
                     const epId = ep.id ? String(ep.id) : '';
                     const epNum = Number(ep.episode_num || epIdx + 1);
                     const ext = String(ep.container_extension || 'mp4');
+                    const directSource =
+                      typeof ep.direct_source === 'string' ? ep.direct_source.trim() : '';
                     const epInfo = (ep.info as Record<string, unknown>) || {};
                     const dur = formatDurationMinutes(epInfo.duration || epInfo.duration_secs);
 
@@ -2658,6 +3076,11 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
                         direct.streamFormat,
                         'series',
                       );
+                      await setCachedJson(`ep-meta-${scopeHash}-${epId}`, {
+                        seriesId: id,
+                        ext,
+                        ...(directSource ? {directSource} : {}),
+                      });
                     }
 
                     return {

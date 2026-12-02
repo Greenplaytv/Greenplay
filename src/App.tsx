@@ -6,6 +6,10 @@ import {OfflineIndicator} from './components/OfflineIndicator';
 import {ValidityCountdown} from './components/ValidityCountdown';
 import {VideoPlayerModal} from './components/VideoPlayerModal';
 import {getDemoHomeCatalog, getDemoItemDetail} from './data/demoCatalog';
+import {
+  getServerHistoryScope,
+  useServerSeriesHistory,
+} from './hooks/useServerSeriesHistory';
 import {useUserLibrary} from './hooks/useUserLibrary';
 import {CatalogPage} from './pages/CatalogPage';
 import {DetailPage} from './pages/DetailPage';
@@ -123,6 +127,7 @@ export default function App() {
 
   sessionRef.current = session;
   const accountScope = getAccountScope(session);
+  const serverHistoryScope = getServerHistoryScope(session);
 
   const {
     favorites,
@@ -133,6 +138,12 @@ export default function App() {
     upsertContinueWatching,
     getSavedPosition,
   } = useUserLibrary(accountScope);
+
+  const {
+    recordSeriesEpisodeProgress,
+    getStoppedEpisodeForSeries,
+    getEpisodeSavedProgress,
+  } = useServerSeriesHistory(serverHistoryScope);
 
   const isDemoMode = !session || session.mode === 'demo';
 
@@ -282,15 +293,14 @@ export default function App() {
         if (series && series.seasons.length > 0) {
           const allEps = series.seasons.flatMap((s) => s.episodes);
           const saved = getSavedPosition(`series:${series.id}`);
-          const targetEp =
-            (saved?.episodeId && allEps.find((e) => e.id === saved.episodeId)) ||
-            allEps[0];
+          const stopped = getStoppedEpisodeForSeries(series, allEps, saved);
+          const targetEp = stopped?.episode || allEps[0];
           if (targetEp) {
             handlePlayEpisode(
               series,
               targetEp,
               allEps,
-              saved?.episodeId === targetEp.id ? saved.positionSeconds : undefined,
+              stopped ? stopped.positionSeconds : undefined,
             );
             return;
           }
@@ -399,6 +409,7 @@ export default function App() {
   const handlePlayerProgress = useCallback(
     (positionSeconds: number, durationSeconds: number, current: PlayerTarget) => {
       if (current.mediaType === 'live') return;
+      const now = Date.now();
       const key =
         current.mediaType === 'series'
           ? `series:${current.seriesId || current.id}`
@@ -417,11 +428,25 @@ export default function App() {
         banner: current.banner,
         positionSeconds,
         durationSeconds,
-        updatedAt: Date.now(),
+        updatedAt: now,
         isDemo: current.isDemo,
       });
+
+      if (current.mediaType === 'series' && current.episodeId) {
+        recordSeriesEpisodeProgress({
+          seriesId: current.seriesId || current.id,
+          seriesTitle: current.title,
+          episodeId: current.episodeId,
+          seasonNumber: current.seasonNumber || 1,
+          episodeNumber: current.episodeNumber || 1,
+          episodeTitle: current.subtitle,
+          positionSeconds,
+          durationSeconds,
+          updatedAt: now,
+        });
+      }
     },
-    [upsertContinueWatching],
+    [upsertContinueWatching, recordSeriesEpisodeProgress],
   );
 
   const resetToLogin = useCallback(
@@ -656,6 +681,8 @@ export default function App() {
             isFavorite={isFavorite}
             onToggleFavorite={toggleFavorite}
             getSavedPosition={getSavedPosition}
+            getStoppedEpisode={getStoppedEpisodeForSeries}
+            getEpisodeSavedProgress={getEpisodeSavedProgress}
             onPlayMovie={(movie, pos) => handlePlayItem(movie, pos)}
             onPlayEpisode={handlePlayEpisode}
             onSelectRelated={handleOpenDetail}
