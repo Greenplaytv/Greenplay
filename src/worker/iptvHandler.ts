@@ -513,8 +513,19 @@ async function fetchStreamWithFallback(
     method: activeMethod,
   });
 
-  // If upstream rejects HEAD (405 Method Not Allowed), fall back to GET (probing byte 0 when no Range was sent)
-  if (activeMethod === 'HEAD' && lastResult.response.status === 405) {
+  // If upstream rejects HEAD (405) or returns empty stub HEAD (200 with Content-Length: 0 and no Range info),
+  // fall back to GET byte-0 probe so MIME, Content-Range, and Accept-Ranges stay accurate
+  const headLen = lastResult.response.headers.get('content-length');
+  const headCt = (lastResult.response.headers.get('content-type') || '').toLowerCase();
+  const isStubHead =
+    activeMethod === 'HEAD' &&
+    (lastResult.response.status === 405 ||
+      (lastResult.response.ok &&
+        headLen === '0' &&
+        !lastResult.response.headers.get('content-range') &&
+        (!headCt || headCt === 'application/octet-stream')));
+
+  if (isStubHead) {
     await lastResult.response.body?.cancel().catch(() => {});
     activeMethod = 'GET';
     const probeHeaders = activeHeaders?.Range
@@ -568,7 +579,16 @@ async function fetchStreamWithFallback(
         userAgent: ua,
         method: activeMethod,
       });
-      if (activeMethod === 'HEAD' && attempt.response.status === 405) {
+      const altHeadLen = attempt.response.headers.get('content-length');
+      const altHeadCt = (attempt.response.headers.get('content-type') || '').toLowerCase();
+      if (
+        activeMethod === 'HEAD' &&
+        (attempt.response.status === 405 ||
+          (attempt.response.ok &&
+            altHeadLen === '0' &&
+            !attempt.response.headers.get('content-range') &&
+            (!altHeadCt || altHeadCt === 'application/octet-stream')))
+      ) {
         await attempt.response.body?.cancel().catch(() => {});
         activeMethod = 'GET';
         const probeHeaders = activeHeaders?.Range
@@ -587,7 +607,13 @@ async function fetchStreamWithFallback(
       if (attempt.response.ok) {
         break;
       }
-      if (!shouldRetryAlternateUa(attempt.response.status)) {
+      const attemptCt = (attempt.response.headers.get('content-type') || '').toLowerCase();
+      const isCfHtml403 =
+        attempt.response.status === 403 &&
+        Boolean(attempt.response.headers.get('cf-ray')) &&
+        attemptCt.includes('text/html');
+      // Only try one alternate UA on 404 (avoid hammering provider rate limits) or Cloudflare HTML blocks
+      if (isCfHtml403 || attempt.response.status === 404 || !shouldRetryAlternateUa(attempt.response.status)) {
         break;
       }
     }
@@ -795,12 +821,85 @@ async function createStreamProxyUrl(
   return `/api/iptv/stream${extSuffix}?st=${encodeURIComponent(signed)}`;
 }
 
+function isCloudflareBlockHtml(res: Response, bodySnippet: string): boolean {
+  if (res.status !== 403) return false;
+  const server = (res.headers.get('server') || '').toLowerCase();
+  if (!server.includes('cloudflare') && !res.headers.get('cf-ray')) return false;
+  return (
+    Boolean(res.headers.get('cf-mitigated')) ||
+    /attention required!|you have been blocked|sorry, you have been blocked|just a moment/i.test(
+      bodySnippet,
+    )
+  );
+}
+
+function isIpLiteralHost(hostname: string): boolean {
+  const clean = hostname.replace(/^\[|\]$/g, '');
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(clean) || clean.includes(':');
+}
+
+async function buildDirectHttpsCdnFallback(
+  finalUrl: string,
+  originalCandidateUrl: string,
+  session?: SessionTokenPayload,
+  signal?: AbortSignal,
+): Promise<string | undefined> {
+  try {
+    const finalParsed = await validateExternalUrl(finalUrl);
+    const origParsed = new URL(originalCandidateUrl);
+    // Only use direct HTTPS fallback when redirected to an external tokenized CDN host (never expose user's IPTV panel/credentials)
+    if (finalParsed.hostname === origParsed.hostname) return undefined;
+    if (isIpLiteralHost(finalParsed.hostname)) return undefined;
+    if (
+      session?.username &&
+      (finalUrl.includes(session.username) ||
+        finalUrl.includes(encodeURIComponent(session.username)))
+    ) {
+      return undefined;
+    }
+    if (
+      session?.password &&
+      (finalUrl.includes(session.password) ||
+        finalUrl.includes(encodeURIComponent(session.password)))
+    ) {
+      return undefined;
+    }
+    finalParsed.protocol = 'https:';
+    if (finalParsed.port === '80') finalParsed.port = '';
+    const httpsUrl = finalParsed.toString();
+    // Verify HTTPS endpoint responds (even with Cloudflare 403 from server IP, TLS handshake confirms browser HTTPS will work)
+    const probeCtrl = new AbortController();
+    const timer = setTimeout(() => probeCtrl.abort(), 3000);
+    try {
+      const tlsCheck = await fetch(httpsUrl, {
+        method: 'HEAD',
+        redirect: 'manual',
+        signal: signal ? AbortSignal.any([signal, probeCtrl.signal]) : probeCtrl.signal,
+      });
+      await tlsCheck.body?.cancel().catch(() => {});
+      return httpsUrl;
+    } catch {
+      return undefined;
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return undefined;
+  }
+}
+
 async function probeStreamCandidate(
   candidateUrl: string,
   timeoutMs = 4500,
   signal?: AbortSignal,
   options: {rangeBytes?: number; mediaTypeHint?: MediaType} = {},
-): Promise<{ok: boolean; status?: number; format?: StreamFormatType; finalUrl: string}> {
+): Promise<{
+  ok: boolean;
+  status?: number;
+  format?: StreamFormatType;
+  finalUrl: string;
+  cloudflareBlocked?: boolean;
+}> {
   try {
     const reqHeaders = options.rangeBytes
       ? {Range: `bytes=0-${options.rangeBytes}`}
@@ -812,8 +911,14 @@ async function probeStreamCandidate(
       mediaType: options.mediaTypeHint,
     });
     if (!response.ok) {
-      await response.body?.cancel().catch(() => {});
-      return {ok: false, status: response.status, finalUrl};
+      let cloudflareBlocked = false;
+      if (response.status === 403) {
+        const snippet = await response.text().then((t) => t.slice(0, 2048)).catch(() => '');
+        cloudflareBlocked = isCloudflareBlockHtml(response, snippet);
+      } else {
+        await response.body?.cancel().catch(() => {});
+      }
+      return {ok: false, status: response.status, finalUrl, cloudflareBlocked};
     }
 
     const ct = (response.headers.get('content-type') || '').toLowerCase();
@@ -1016,15 +1121,26 @@ async function handleStreamProxyRequest(
   }
 
   if (!upstreamRes.ok) {
-    await upstreamRes.body?.cancel().catch(() => {});
     const status = upstreamRes.status || 502;
+    let cfBlocked = false;
+    if (status === 403) {
+      const snippet = await upstreamRes.text().then((t) => t.slice(0, 2048)).catch(() => '');
+      cfBlocked = isCloudflareBlockHtml(upstreamRes, snippet);
+    } else {
+      await upstreamRes.body?.cancel().catch(() => {});
+    }
     const errMsg =
       status === 404 || status === 410
         ? `Arquivo de vídeo não encontrado no servidor IPTV (HTTP ${status}).`
-        : status === 401 || status === 403
-          ? `O link expirou ou o servidor IPTV recusou o acesso ao vídeo (HTTP ${status}).`
-          : `O servidor IPTV retornou erro ao carregar o vídeo (HTTP ${status}).`;
-    return jsonResponse({error: errMsg, code: 'UPSTREAM_HTTP_ERROR'}, status);
+        : cfBlocked
+          ? 'O servidor CDN do provedor bloqueou o proxy via Cloudflare WAF (HTTP 403).'
+          : status === 401 || status === 403
+            ? `O link expirou ou o servidor IPTV recusou o acesso ao vídeo (HTTP ${status}).`
+            : `O servidor IPTV retornou erro ao carregar o vídeo (HTTP ${status}).`;
+    return jsonResponse(
+      {error: errMsg, code: cfBlocked ? 'UPSTREAM_CLOUDFLARE_BLOCK' : 'UPSTREAM_HTTP_ERROR'},
+      status,
+    );
   }
 
   const rawCt = upstreamRes.headers.get('content-type') || '';
@@ -1050,11 +1166,12 @@ async function handleStreamProxyRequest(
     targetHeaders.set('Content-Type', resolvedCt);
     targetHeaders.set('Cache-Control', 'no-store, private');
     targetHeaders.set('Content-Disposition', 'inline');
-    if (upstreamRes.status === 206 || upstreamRes.headers.get('accept-ranges')) {
-      targetHeaders.set(
-        'Accept-Ranges',
-        upstreamRes.headers.get('accept-ranges') || 'bytes',
-      );
+    const rawAcceptRanges = (upstreamRes.headers.get('accept-ranges') || '').trim().toLowerCase();
+    if (upstreamRes.status === 206 || (rawAcceptRanges && rawAcceptRanges !== 'none')) {
+      // Normalize non-standard upstream Accept-Ranges values (e.g. "0-1668170064") to RFC "bytes"
+      targetHeaders.set('Accept-Ranges', 'bytes');
+    } else if (rawAcceptRanges === 'none') {
+      targetHeaders.set('Accept-Ranges', 'none');
     }
     const hasContentEncoding = Boolean(upstreamRes.headers.get('content-encoding'));
     for (const h of ['content-range', 'etag', 'last-modified']) {
@@ -1063,7 +1180,9 @@ async function handleStreamProxyRequest(
     }
     if (!hasContentEncoding) {
       const len = upstreamRes.headers.get('content-length');
-      if (len) targetHeaders.set('Content-Length', len);
+      if (len && !(isHeadRequest && len === '0')) {
+        targetHeaders.set('Content-Length', len);
+      }
     }
   };
 
@@ -1473,7 +1592,39 @@ async function xtreamCall<T>(
   for (const [k, v] of Object.entries(extraParams)) {
     url.searchParams.set(k, v);
   }
-  const res = await safeFetch(url.toString(), {timeoutMs: XTREAM_TIMEOUT_MS});
+
+  let res: Response | null = null;
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      res = await safeFetch(url.toString(), {timeoutMs: XTREAM_TIMEOUT_MS});
+      if (attempt === 0 && (res.status === 502 || res.status === 503 || res.status === 504)) {
+        await res.body?.cancel().catch(() => {});
+        res = null;
+        await new Promise((r) => setTimeout(r, 250));
+        continue;
+      }
+      break;
+    } catch (err) {
+      lastErr = err;
+      const errMsg = err instanceof Error ? err.message : '';
+      const errName = err instanceof Error ? err.name : '';
+      const isNonRetryable =
+        errName === 'AbortError' ||
+        errName === 'TimeoutError' ||
+        /inválid|permitidos|muito longa|privada ou local/i.test(errMsg);
+      if (attempt === 0 && !isNonRetryable) {
+        await new Promise((r) => setTimeout(r, 250));
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  if (!res) {
+    throw lastErr || new Error('Falha ao consultar API do servidor IPTV.');
+  }
+
   const durationMs = Date.now() - startedAt;
   if (!res.ok) {
     console.warn('[Cineva API] xtream error', {
@@ -1832,12 +1983,14 @@ async function resolveVodProviderCandidates(
   });
 
   let lastStatus: number | undefined;
+  let lastCloudflareBlocked = false;
+  let directHttpsFallback: {url: string; format: StreamFormatType} | undefined;
   let hadProbeTimeoutOrConnErr = false;
 
   for (let i = 0; i < unique.length; i++) {
     if (signal?.aborted) break;
     const candidate = unique[i];
-    const probed = await probeStreamCandidate(candidate.url, 5500, signal, {
+    const probed = await probeStreamCandidate(candidate.url, 7500, signal, {
       rangeBytes: 65535,
       mediaTypeHint: type,
     });
@@ -1847,6 +2000,23 @@ async function resolveVodProviderCandidates(
         lastStatus = probed.status;
       } else {
         hadProbeTimeoutOrConnErr = true;
+      }
+      if (probed.cloudflareBlocked) {
+        lastCloudflareBlocked = true;
+        if (!directHttpsFallback) {
+          const httpsUrl = await buildDirectHttpsCdnFallback(
+            probed.finalUrl,
+            candidate.url,
+            session,
+            signal,
+          );
+          if (httpsUrl) {
+            directHttpsFallback = {
+              url: httpsUrl,
+              format: detectStreamFormat(httpsUrl, type) || candidate.format,
+            };
+          }
+        }
       }
       continue;
     }
@@ -1873,9 +2043,26 @@ async function resolveVodProviderCandidates(
     };
   }
 
+  if (directHttpsFallback) {
+    console.info('[Cineva Playback]', {
+      mode: session.mode,
+      type,
+      id,
+      format: directHttpsFallback.format,
+      fallback: 'direct-https-cdn',
+      url: redactUrlForLog(directHttpsFallback.url),
+    });
+    return {
+      streamUrl: directHttpsFallback.url,
+      streamFormat: directHttpsFallback.format,
+    };
+  }
+
   if (lastStatus === 401 || lastStatus === 403) {
     throw new UpstreamFetchError(
-      `O link expirou ou o servidor IPTV recusou o acesso ao vídeo (HTTP ${lastStatus}).`,
+      lastCloudflareBlocked
+        ? 'O servidor CDN do provedor bloqueou o acesso via Cloudflare WAF (HTTP 403).'
+        : `O link expirou ou o servidor IPTV recusou o acesso ao vídeo (HTTP ${lastStatus}).`,
       lastStatus,
     );
   }

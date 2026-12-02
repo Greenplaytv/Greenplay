@@ -187,17 +187,7 @@ function checkBrowserCanPlayFormat(
     };
   }
   if (format === 'mkv') {
-    const canMkv =
-      video.canPlayType('video/x-matroska; codecs="avc1.42E01E, mp4a.40.2"') ||
-      video.canPlayType('video/x-matroska') ||
-      video.canPlayType('video/webm; codecs="vp8, opus"');
-    if (!canMkv) {
-      return {
-        supported: false,
-        reason:
-          'Este navegador não oferece suporte nativo ao formato MKV. Experimente um título em MP4 ou HLS (.m3u8).',
-      };
-    }
+    // Allow Chrome/Android to try Matroska directly; genuine codec/container incompatibility is reported on MediaError
     return {supported: true};
   }
   if (format === 'hls') {
@@ -585,12 +575,24 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               : 'Falha ao obter endereço de reprodução do provedor.';
           const lower = msg.toLowerCase();
           const isAuthExpired =
-            lower.includes('expirad') || lower.includes('sessão não autenticada');
+            lower.includes('sessão não autenticada') ||
+            lower.includes('expirada');
+          const isAccessBlocked =
+            lower.includes('403') ||
+            lower.includes('cloudflare') ||
+            lower.includes('bloqueou') ||
+            lower.includes('recusou');
           const isNotFound = lower.includes('não encontrado') || lower.includes('404');
+          const isInvalidPayload =
+            lower.includes('resposta inválida') || lower.includes('502');
           handleFailure(
-            isAuthExpired ? 'expired' : isNotFound ? 'provider_http' : 'network',
+            isAuthExpired
+              ? 'expired'
+              : isAccessBlocked || isNotFound || isInvalidPayload
+                ? 'provider_http'
+                : 'network',
             msg,
-            !isAuthExpired && !isNotFound,
+            !isAuthExpired && !isNotFound && !isAccessBlocked,
             hintedFormat || 'unknown',
             '[unresolved]',
           );
@@ -1337,8 +1339,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
           if (!src.startsWith('/api/') && parsedUrl.origin !== window.location.origin) {
             handleFailure(
-              'cors',
-              'Não foi possível abrir o vídeo externo (possível bloqueio de CORS, link expirado ou formato incompatível).',
+              'provider_http',
+              'O servidor CDN do provedor bloqueou ou recusou este vídeo (HTTP 403/Cloudflare, link expirado ou formato incompatível no navegador).',
               false,
               format,
               redactedUrl,
