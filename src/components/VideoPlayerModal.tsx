@@ -47,7 +47,9 @@ type PlayerErrorCategory =
   | 'format'
   | 'invalid_url'
   | 'mixed_content'
-  | 'provider_http';
+  | 'provider_http'
+  | 'cors'
+  | 'expired';
 
 interface PlayerErrorState {
   category: PlayerErrorCategory;
@@ -55,8 +57,9 @@ interface PlayerErrorState {
 }
 
 const FIT_MODE_STORAGE_KEY = 'greenplay_player_fit_mode';
-const MAX_AUTO_RETRIES = 5;
-const RETRY_DELAYS_MS = [1000, 1800, 3000, 4500, 6000];
+const MAX_LIVE_AUTO_RETRIES = 5;
+const MAX_VOD_AUTO_RETRIES = 3;
+const RETRY_DELAYS_MS = [800, 1600, 2800, 4200, 5500];
 const STARTUP_TIMEOUT_MS = 22000;
 const HEALTHY_RESET_MS = 10000;
 const STALL_WATCHDOG_MS = 15000;
@@ -77,6 +80,7 @@ interface VideoPlayerModalProps {
     type: MediaType,
     id: string,
     signal?: AbortSignal,
+    seriesId?: string,
   ) => Promise<PlaybackSourceResponse>;
   onClose: () => void;
   onProgress: (positionSeconds: number, durationSeconds: number, currentTarget: PlayerTarget) => void;
@@ -127,8 +131,11 @@ function detectEffectiveFormat(
 ): StreamFormat {
   const cleanPath = src.split('?')[0].split('#')[0].trim().toLowerCase();
 
-  // Signed same-origin proxy URLs don't carry file extensions in pathname; trust backend probed format
-  if (cleanPath.endsWith('/api/iptv/stream') && hintedFormat) {
+  // Signed same-origin proxy URLs take precedence from backend probed format
+  if (
+    (cleanPath === '/api/iptv/stream' || cleanPath.startsWith('/api/iptv/stream.')) &&
+    hintedFormat
+  ) {
     return hintedFormat;
   }
 
@@ -226,6 +233,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const hlsRef = useRef<Hls | null>(null);
   const mpegtsRef = useRef<ReturnType<typeof mpegts.createPlayer> | null>(null);
   const resolveAbortRef = useRef<AbortController | null>(null);
+  const diagAbortRef = useRef<AbortController | null>(null);
   const lastSavedAtRef = useRef<number>(0);
 
   // Concurrency, retry & watchdog guards
@@ -236,6 +244,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const healthyTimerRef = useRef<number | null>(null);
   const autoRetryCountRef = useRef<number>(0);
   const inPlaceHlsRetriesRef = useRef<number>(0);
+  const hasResolvedFreshRef = useRef<boolean>(false);
+  const forceNativeHlsRef = useRef<boolean>(false);
+  const overrideFormatRef = useRef<StreamFormat | null>(null);
   const useBackupStreamRef = useRef<boolean>(false);
   const resolvedBackupRef = useRef<{url: string; format: StreamFormat} | null>(null);
   const initialResumeRef = useRef<number | undefined>(target.resumeAtSeconds);
@@ -279,6 +290,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     initialResumeRef.current = target.resumeAtSeconds;
     autoRetryCountRef.current = 0;
     inPlaceHlsRetriesRef.current = 0;
+    hasResolvedFreshRef.current = false;
+    forceNativeHlsRef.current = false;
+    overrideFormatRef.current = null;
     useBackupStreamRef.current = false;
     resolvedBackupRef.current =
       target.backupStreamUrl && target.backupStreamFormat
@@ -328,6 +342,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     if (resolveAbortRef.current) {
       resolveAbortRef.current.abort();
       resolveAbortRef.current = null;
+    }
+    if (diagAbortRef.current) {
+      diagAbortRef.current.abort();
+      diagAbortRef.current = null;
     }
     if (retryTimerRef.current) {
       window.clearTimeout(retryTimerRef.current);
@@ -434,10 +452,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         url: redactedUrl,
       });
 
+      const maxRetries =
+        target.mediaType === 'live' ? MAX_LIVE_AUTO_RETRIES : MAX_VOD_AUTO_RETRIES;
       const hasBackupAvailable =
         Boolean(resolvedBackupRef.current) && !useBackupStreamRef.current;
 
-      if ((recoverable || hasBackupAvailable) && currentRetries < MAX_AUTO_RETRIES) {
+      if ((recoverable || hasBackupAvailable) && currentRetries < maxRetries) {
         const nextRetryNum = currentRetries + 1;
         autoRetryCountRef.current = nextRetryNum;
         if (hasBackupAvailable && (nextRetryNum >= 2 || !recoverable)) {
@@ -447,7 +467,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         teardownPlayback();
         setIsLoading(true);
         setStatusNotice(
-          `Reconectando transmissão (${nextRetryNum}/${MAX_AUTO_RETRIES})...`,
+          target.mediaType === 'live'
+            ? `Reconectando transmissão (${nextRetryNum}/${maxRetries})...`
+            : `Recuperando reprodução (${nextRetryNum}/${maxRetries})...`,
         );
 
         retryTimerRef.current = window.setTimeout(() => {
@@ -463,6 +485,62 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       setErrorState({category, message});
     };
 
+    const diagnoseProxyError = async (
+      urlToInspect: string,
+    ): Promise<{status?: number; errorText?: string; contentType?: string}> => {
+      try {
+        if (diagAbortRef.current) {
+          diagAbortRef.current.abort();
+        }
+        const controller = new AbortController();
+        diagAbortRef.current = controller;
+        const timeout = window.setTimeout(() => controller.abort(), 7000);
+        try {
+          const isInternal = urlToInspect.startsWith('/api/');
+          const res = await fetch(urlToInspect, {
+            method: 'GET',
+            credentials: isInternal ? 'include' : 'omit',
+            headers: {Range: 'bytes=0-0'},
+            signal: controller.signal,
+          });
+          const contentType = (res.headers.get('content-type') || '').toLowerCase();
+          if (res.status >= 400) {
+            let errorText: string | undefined;
+            if (contentType.includes('application/json')) {
+              try {
+                const body = (await res.json()) as {error?: string};
+                if (typeof body?.error === 'string' && body.error.trim()) {
+                  errorText = body.error.trim();
+                }
+              } catch {
+                // Ignore malformed JSON body
+              }
+            } else {
+              try {
+                await res.body?.cancel();
+              } catch {
+                // Ignore stream cancel error
+              }
+            }
+            return {status: res.status, errorText, contentType};
+          }
+          try {
+            await res.body?.cancel();
+          } catch {
+            // Ignore stream cancel error
+          }
+          return {status: res.status, contentType};
+        } finally {
+          window.clearTimeout(timeout);
+          if (diagAbortRef.current === controller) {
+            diagAbortRef.current = null;
+          }
+        }
+      } catch {
+        return {};
+      }
+    };
+
     const startPlayback = async () => {
       let src = target.streamUrl?.trim() || '';
       let hintedFormat = target.streamFormat;
@@ -471,7 +549,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       if (
         resolvePlaybackRef.current &&
         !target.isDemo &&
-        (!src || attemptSeed > 0) &&
+        (!src || (attemptSeed > 0 && !forceNativeHlsRef.current && !overrideFormatRef.current)) &&
         !useBackupStreamRef.current
       ) {
         try {
@@ -479,12 +557,17 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           resolveAbortRef.current = controller;
           const resolvedId =
             target.mediaType === 'series' && target.episodeId ? target.episodeId : target.id;
+          const seriesHint =
+            target.mediaType === 'series' ? target.seriesId || target.id : undefined;
           const resolved = await resolvePlaybackRef.current(
             target.mediaType,
             resolvedId,
             controller.signal,
+            seriesHint,
           );
           if (playbackSessionIdRef.current !== sessionId) return;
+          hasResolvedFreshRef.current = true;
+          overrideFormatRef.current = null;
           src = resolved.streamUrl?.trim() || '';
           hintedFormat = resolved.streamFormat || hintedFormat;
           if (resolved.backupStreamUrl && resolved.backupStreamFormat) {
@@ -500,7 +583,17 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             err instanceof Error
               ? err.message
               : 'Falha ao obter endereço de reprodução do provedor.';
-          handleFailure('network', msg, true, hintedFormat || 'unknown', '[unresolved]');
+          const lower = msg.toLowerCase();
+          const isAuthExpired =
+            lower.includes('expirad') || lower.includes('sessão não autenticada');
+          const isNotFound = lower.includes('não encontrado') || lower.includes('404');
+          handleFailure(
+            isAuthExpired ? 'expired' : isNotFound ? 'provider_http' : 'network',
+            msg,
+            !isAuthExpired && !isNotFound,
+            hintedFormat || 'unknown',
+            '[unresolved]',
+          );
           return;
         }
       }
@@ -543,7 +636,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       const video = videoRef.current;
       if (!video) return;
 
-      let format = detectEffectiveFormat(src, hintedFormat, target.mediaType);
+      let format =
+        overrideFormatRef.current ||
+        detectEffectiveFormat(src, hintedFormat, target.mediaType);
       const redactedUrl = redactStreamUrlForLog(src);
       const attemptNumber = autoRetryCountRef.current + 1;
 
@@ -552,16 +647,23 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         id: target.episodeId || target.id,
         format,
         attempt: attemptNumber,
+        nativeHlsFallback: forceNativeHlsRef.current,
         url: redactedUrl,
       });
 
       const hasHlsBackup = resolvedBackupRef.current?.format === 'hls';
       const compat = checkBrowserCanPlayFormat(video, format, hasHlsBackup);
       if (!compat.supported) {
+        const canVerifyRealFormat =
+          Boolean(resolvePlaybackRef.current) &&
+          !target.isDemo &&
+          !hasResolvedFreshRef.current;
         handleFailure(
           'format',
-          compat.reason || 'Formato de vídeo não suportado pelo navegador.',
-          false,
+          canVerifyRealFormat
+            ? 'Verificando formato real do vídeo no provedor...'
+            : compat.reason || 'Formato de vídeo não suportado pelo navegador.',
+          canVerifyRealFormat,
           format,
           redactedUrl,
         );
@@ -644,8 +746,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         }
       }, 2500);
 
-      // --- Engine 1: HLS.js (.m3u8) ---
-      const useHlsJs = format === 'hls' && Hls.isSupported() && !isMixedContent;
+      // --- Engine 1: HLS.js (.m3u8) with controlled fallback to native HLS when supported ---
+      const canPlayNativeHls = Boolean(
+        video.canPlayType('application/vnd.apple.mpegurl') ||
+          video.canPlayType('application/x-mpegURL'),
+      );
+      const useHlsJs =
+        format === 'hls' &&
+        Hls.isSupported() &&
+        !forceNativeHlsRef.current &&
+        !isMixedContent;
       if (useHlsJs) {
         let mediaRecoveryStage = 0;
         const hls = new Hls({
@@ -671,6 +781,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           fragLoadingTimeOut: 20000,
           fragLoadingMaxRetry: 6,
           fragLoadingRetryDelay: 1000,
+          xhrSetup: (xhr) => {
+            if (src.startsWith('/api/')) {
+              xhr.withCredentials = true;
+            }
+          },
         });
         hlsRef.current = hls;
 
@@ -690,9 +805,20 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             mediaErr?.code === MediaError.MEDIA_ERR_DECODE ||
             mediaErr?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED
           ) {
+            if (canPlayNativeHls && !forceNativeHlsRef.current) {
+              forceNativeHlsRef.current = true;
+              handleFailure(
+                'format',
+                'Alternando para reprodução HLS nativa...',
+                true,
+                format,
+                redactedUrl,
+              );
+              return;
+            }
             handleFailure(
               'format',
-              'O navegador não conseguiu decodificar este stream HLS (codec de vídeo/áudio incompatível).',
+              'Codec de vídeo ou áudio do fluxo HLS incompatível com este navegador (ex.: HEVC/H.265 ou AC3).',
               false,
               format,
               redactedUrl,
@@ -729,26 +855,57 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           });
         });
 
-        hls.on(Hls.Events.ERROR, (_event, data) => {
+        hls.on(Hls.Events.ERROR, async (_event, data) => {
           if (playbackSessionIdRef.current !== sessionId || !data.fatal) return;
           clearStartupTimer();
           const httpCode = data.response?.code;
 
           if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
             if (httpCode === 404 || httpCode === 410) {
+              const canReResolve =
+                Boolean(resolvePlaybackRef.current) &&
+                !target.isDemo &&
+                !hasResolvedFreshRef.current;
               handleFailure(
                 'provider_http',
                 `O servidor IPTV não encontrou o fluxo de vídeo (HTTP ${httpCode}).`,
-                false,
+                canReResolve,
                 format,
                 redactedUrl,
               );
               return;
             }
             if (httpCode === 401 || httpCode === 403) {
+              const recoverableAuth =
+                httpCode === 401 || !hasResolvedFreshRef.current;
+              handleFailure(
+                'expired',
+                httpCode === 401
+                  ? 'Link de vídeo expirado ou sessão renovada. Atualizando...'
+                  : 'O link expirou ou o servidor IPTV recusou o acesso ao fluxo HLS (HTTP 403).',
+                recoverableAuth,
+                format,
+                redactedUrl,
+              );
+              return;
+            }
+            if (httpCode === 502) {
+              const diag = await diagnoseProxyError(src);
+              if (playbackSessionIdRef.current !== sessionId) return;
+              handleFailure(
+                'provider_http',
+                diag.errorText ||
+                  'O servidor IPTV retornou uma resposta inválida em vez da playlist HLS (HTTP 502).',
+                !hasResolvedFreshRef.current,
+                format,
+                redactedUrl,
+              );
+              return;
+            }
+            if (httpCode && httpCode >= 500) {
               handleFailure(
                 'network',
-                `Sessão de reprodução expirada ou acesso recusado (HTTP ${httpCode}).`,
+                `Servidor IPTV indisponível ao carregar o fluxo HLS (HTTP ${httpCode}).`,
                 true,
                 format,
                 redactedUrl,
@@ -758,12 +915,22 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             // Attempt in-place HLS reload before full player teardown
             if (inPlaceHlsRetriesRef.current < 2) {
               inPlaceHlsRetriesRef.current += 1;
-              setStatusNotice('Reconectando transmissão...');
+              setStatusNotice('Reconectando fluxo HLS...');
               window.setTimeout(() => {
                 if (playbackSessionIdRef.current === sessionId && hlsRef.current === hls) {
                   hls.startLoad();
                 }
               }, 800 * inPlaceHlsRetriesRef.current);
+              return;
+            }
+            if ((!httpCode || httpCode === 0) && !src.startsWith('/api/')) {
+              handleFailure(
+                'cors',
+                'Bloqueio de CORS ou conexão recusada pelo servidor externo de vídeo.',
+                false,
+                format,
+                redactedUrl,
+              );
               return;
             }
             handleFailure(
@@ -788,9 +955,20 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               hls.recoverMediaError();
               return;
             }
+            if (canPlayNativeHls && !forceNativeHlsRef.current) {
+              forceNativeHlsRef.current = true;
+              handleFailure(
+                'format',
+                'Alternando para reprodução HLS nativa do navegador...',
+                true,
+                format,
+                redactedUrl,
+              );
+              return;
+            }
             handleFailure(
               'format',
-              'Erro de decodificação de mídia no stream HLS. O codec pode ser incompatível com o navegador.',
+              'Erro ao decodificar este stream HLS. O codec (como HEVC/H.265 ou AC3) pode ser incompatível com o navegador.',
               false,
               format,
               redactedUrl,
@@ -987,12 +1165,51 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         scheduleHealthyCounterReset();
       };
 
-      const onNativeError = () => {
+      const onNativeError = async () => {
         if (playbackSessionIdRef.current !== sessionId) return;
+        // Ignore spurious error events fired when src is cleared during teardown
+        if (!video.getAttribute('src')) return;
         clearStartupTimer();
         const code = video.error?.code;
 
+        if (code === MediaError.MEDIA_ERR_ABORTED) {
+          handleFailure(
+            'network',
+            'Carregamento do vídeo interrompido. Tentando retomar...',
+            true,
+            format,
+            redactedUrl,
+          );
+          return;
+        }
+
+        const canReResolve =
+          Boolean(resolvePlaybackRef.current) &&
+          !target.isDemo &&
+          !hasResolvedFreshRef.current;
+
         if (code === MediaError.MEDIA_ERR_NETWORK) {
+          const diag = await diagnoseProxyError(src);
+          if (playbackSessionIdRef.current !== sessionId) return;
+          if (diag.status && diag.status >= 400) {
+            const msg =
+              diag.errorText ||
+              `Falha ao acessar o vídeo no provedor IPTV (HTTP ${diag.status}).`;
+            const recoverableHttp =
+              diag.status === 401 || diag.status >= 500 || canReResolve;
+            handleFailure(
+              diag.status === 401
+                ? 'expired'
+                : diag.status === 403 || diag.status === 404 || diag.status === 502
+                  ? 'provider_http'
+                  : 'network',
+              msg,
+              recoverableHttp,
+              format,
+              redactedUrl,
+            );
+            return;
+          }
           handleFailure(
             'network',
             'Falha de rede ao carregar o vídeo do provedor IPTV.',
@@ -1003,15 +1220,139 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           return;
         }
 
-        if (
-          code === MediaError.MEDIA_ERR_DECODE ||
-          code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED
-        ) {
-          const formatHint =
+        if (code === MediaError.MEDIA_ERR_DECODE) {
+          if (canReResolve) {
+            handleFailure(
+              'format',
+              'Verificando fonte alternativa do título...',
+              true,
+              format,
+              redactedUrl,
+            );
+            return;
+          }
+          const decodeMsg =
             format === 'mkv'
-              ? 'Arquivo MKV com codec de vídeo/áudio (como HEVC ou AC3) incompatível com o navegador.'
-              : 'Formato ou codec de vídeo incompatível com este navegador, ou resposta inválida do servidor IPTV.';
-          handleFailure('format', formatHint, target.mediaType === 'live', format, redactedUrl);
+              ? 'Este arquivo MKV usa um codec de vídeo ou áudio (como HEVC/H.265, AC3 ou DTS) não suportado por este navegador.'
+              : 'Erro ao decodificar o vídeo ou áudio. O codec do arquivo (como HEVC/H.265, AC3 ou DTS) é incompatível com este navegador.';
+          handleFailure('format', decodeMsg, false, format, redactedUrl);
+          return;
+        }
+
+        if (code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) {
+          setStatusNotice('Diagnosticando resposta do servidor IPTV...');
+          const diag = await diagnoseProxyError(src);
+          if (playbackSessionIdRef.current !== sessionId) return;
+
+          if (diag.status && diag.status >= 400) {
+            if (diag.status === 401) {
+              handleFailure(
+                'expired',
+                diag.errorText || 'Link de vídeo expirado. Atualizando acesso...',
+                true,
+                format,
+                redactedUrl,
+              );
+              return;
+            }
+            if (diag.status === 403) {
+              handleFailure(
+                'provider_http',
+                diag.errorText ||
+                  'O link expirou ou o servidor IPTV recusou o acesso a este vídeo (HTTP 403).',
+                canReResolve,
+                format,
+                redactedUrl,
+              );
+              return;
+            }
+            if (diag.status === 404 || diag.status === 410) {
+              handleFailure(
+                'provider_http',
+                diag.errorText ||
+                  'Filme ou episódio não encontrado no servidor IPTV (HTTP 404).',
+                canReResolve,
+                format,
+                redactedUrl,
+              );
+              return;
+            }
+            if (diag.status === 502) {
+              handleFailure(
+                'provider_http',
+                diag.errorText ||
+                  'O servidor IPTV retornou uma resposta inválida em vez do vídeo (HTTP 502).',
+                canReResolve,
+                format,
+                redactedUrl,
+              );
+              return;
+            }
+            handleFailure(
+              diag.status === 504 ? 'timeout' : 'network',
+              diag.errorText ||
+                `O servidor IPTV retornou erro ao carregar o vídeo (HTTP ${diag.status}).`,
+              true,
+              format,
+              redactedUrl,
+            );
+            return;
+          }
+
+          if (diag.status && diag.status < 400 && diag.contentType) {
+            if (diag.contentType.includes('mpegurl') && format !== 'hls') {
+              overrideFormatRef.current = 'hls';
+              handleFailure(
+                'format',
+                'Playlist HLS detectada. Iniciando reprodução via HLS.js...',
+                true,
+                'hls',
+                redactedUrl,
+              );
+              return;
+            }
+            if (diag.contentType.includes('mp2t') && format !== 'ts') {
+              overrideFormatRef.current = 'ts';
+              handleFailure(
+                'format',
+                'Fluxo MPEG-TS detectado. Ajustando player...',
+                true,
+                'ts',
+                redactedUrl,
+              );
+              return;
+            }
+          }
+
+          if (canReResolve) {
+            handleFailure(
+              'network',
+              'Reobtendo link e formato direto no servidor IPTV...',
+              true,
+              format,
+              redactedUrl,
+            );
+            return;
+          }
+
+          if (!src.startsWith('/api/') && parsedUrl.origin !== window.location.origin) {
+            handleFailure(
+              'cors',
+              'Não foi possível abrir o vídeo externo (possível bloqueio de CORS, link expirado ou formato incompatível).',
+              false,
+              format,
+              redactedUrl,
+            );
+            return;
+          }
+
+          const unsupportedMsg =
+            format === 'mkv'
+              ? 'Este arquivo MKV usa codec de vídeo ou áudio (como HEVC/H.265, AC3 ou DTS) não suportado por este navegador.'
+              : format === 'hls'
+                ? 'Este navegador não suporta a reprodução nativa do stream HLS informado.'
+                : 'O navegador não conseguiu reproduzir este arquivo (container ou codec como HEVC/H.265 ou AC3 não suportado).';
+          handleFailure('format', unsupportedMsg, target.mediaType === 'live', format, redactedUrl);
           return;
         }
 
@@ -1198,6 +1539,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const handleManualRetry = () => {
     teardownPlayback();
     autoRetryCountRef.current = 0;
+    inPlaceHlsRetriesRef.current = 0;
+    hasResolvedFreshRef.current = false;
+    forceNativeHlsRef.current = false;
+    overrideFormatRef.current = null;
+    useBackupStreamRef.current = false;
     setErrorState(null);
     setStatusNotice(null);
     setIsLoading(true);
@@ -1332,6 +1678,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             <video
               ref={videoRef}
               playsInline
+              preload="auto"
               onClick={togglePlay}
               onPlay={() => setIsPlaying(true)}
               onPause={() => {

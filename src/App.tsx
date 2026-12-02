@@ -726,7 +726,10 @@ export default function App() {
         <VideoPlayerModal
           target={playerTarget}
           resolvePlaybackSource={
-            isDemoMode ? undefined : (type, id, signal) => fetchPlaybackSource(type, id, signal)
+            isDemoMode
+              ? undefined
+              : (type, id, signal, seriesId) =>
+                  fetchPlaybackSource(type, id, signal, seriesId)
           }
           onClose={() => setPlayerTarget(null)}
           onProgress={handlePlayerProgress}
