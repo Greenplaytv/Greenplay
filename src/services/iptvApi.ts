@@ -286,14 +286,9 @@ export async function fetchPlaybackSource(
   type: MediaType,
   id: string,
   signal?: AbortSignal,
-  seriesId?: string,
 ): Promise<PlaybackSourceResponse> {
-  const params = new URLSearchParams({type, id});
-  if (seriesId && type === 'series') {
-    params.set('seriesId', seriesId);
-  }
   return apiFetch<PlaybackSourceResponse>(
-    `/api/iptv/play?${params.toString()}`,
+    `/api/iptv/play?type=${encodeURIComponent(type)}&id=${encodeURIComponent(id)}`,
     {signal},
   );
 }

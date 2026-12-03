@@ -110,11 +110,7 @@ app.use('/api', async (req, res) => {
     const nodeStream = Readable.fromWeb(
       webResponse.body as unknown as import('node:stream/web').ReadableStream,
     );
-    res.on('close', () => {
-      if (!res.writableEnded) {
-        nodeStream.destroy();
-      }
-    });
+    req.on('close', () => nodeStream.destroy());
     nodeStream.on('error', () => {
       if (!res.headersSent) res.status(502).end();
       else res.end();
