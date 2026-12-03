@@ -102,7 +102,7 @@ app.use('/api', async (req, res) => {
       res.setHeader(key, value);
     });
 
-    if (!webResponse.body) {
+    if (req.method === 'HEAD' || !webResponse.body) {
       res.end();
       return;
     }
@@ -110,7 +110,11 @@ app.use('/api', async (req, res) => {
     const nodeStream = Readable.fromWeb(
       webResponse.body as unknown as import('node:stream/web').ReadableStream,
     );
-    req.on('close', () => nodeStream.destroy());
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        nodeStream.destroy();
+      }
+    });
     nodeStream.on('error', () => {
       if (!res.headersSent) res.status(502).end();
       else res.end();

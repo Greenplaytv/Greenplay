@@ -55,8 +55,9 @@ interface PlayerErrorState {
 }
 
 const FIT_MODE_STORAGE_KEY = 'greenplay_player_fit_mode';
-const MAX_AUTO_RETRIES = 5;
-const RETRY_DELAYS_MS = [1000, 1800, 3000, 4500, 6000];
+const MAX_LIVE_AUTO_RETRIES = 4;
+const MAX_VOD_AUTO_RETRIES = 2;
+const RETRY_DELAYS_MS = [1200, 2500, 4000, 6000];
 const STARTUP_TIMEOUT_MS = 22000;
 const HEALTHY_RESET_MS = 10000;
 const STALL_WATCHDOG_MS = 15000;
@@ -77,6 +78,7 @@ interface VideoPlayerModalProps {
     type: MediaType,
     id: string,
     signal?: AbortSignal,
+    seriesId?: string,
   ) => Promise<PlaybackSourceResponse>;
   onClose: () => void;
   onProgress: (positionSeconds: number, durationSeconds: number, currentTarget: PlayerTarget) => void;
@@ -166,7 +168,7 @@ function checkBrowserCanPlayFormat(
     return {
       supported: false,
       reason:
-        'Formato de vídeo incompatível com navegadores (AVI/FLV/WMV/MPEG). Utilize conteúdos em MP4 ou HLS (.m3u8).',
+        'Formato de vídeo incompatível com navegadores (AVI/FLV/WMV/MPEG). Utilize conteúdos em MP4, MKV (H.264/AAC) ou HLS (.m3u8).',
     };
   }
   if (format === 'ts') {
@@ -180,17 +182,7 @@ function checkBrowserCanPlayFormat(
     };
   }
   if (format === 'mkv') {
-    const canMkv =
-      video.canPlayType('video/x-matroska; codecs="avc1.42E01E, mp4a.40.2"') ||
-      video.canPlayType('video/x-matroska') ||
-      video.canPlayType('video/webm; codecs="vp8, opus"');
-    if (!canMkv) {
-      return {
-        supported: false,
-        reason:
-          'Este navegador não oferece suporte nativo ao formato MKV. Experimente um título em MP4 ou HLS (.m3u8).',
-      };
-    }
+    // Chrome/Android often returns "" for canPlayType('video/x-matroska') while playing H.264/AAC MKV natively
     return {supported: true};
   }
   if (format === 'hls') {
@@ -202,14 +194,96 @@ function checkBrowserCanPlayFormat(
       reason: 'Reprodução HLS (.m3u8) não suportada neste navegador.',
     };
   }
-  const canMp4 = video.canPlayType('video/mp4');
+  const canMp4 = video.canPlayType('video/mp4') || video.canPlayType('video/webm');
   if (!canMp4) {
     return {
       supported: false,
-      reason: 'Reprodução MP4 não suportada neste navegador.',
+      reason: 'Reprodução MP4/WebM não suportada neste navegador.',
     };
   }
   return {supported: true};
+}
+
+async function diagnoseProxyError(
+  src: string,
+): Promise<{status?: number; message?: string; recoverable: boolean} | null> {
+  if (!src.startsWith('/api/')) return null;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(src, {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: {Range: 'bytes=0-0'},
+      signal: controller.signal,
+    });
+    if (res.ok || res.status === 206) {
+      await res.body?.cancel().catch(() => {});
+      return {status: res.status, recoverable: false};
+    }
+    const json = (await res.json().catch(() => null)) as {error?: string} | null;
+    const status = res.status;
+    if (status === 401) {
+      return {
+        status,
+        message: json?.error || 'Token de reprodução expirado (HTTP 401).',
+        recoverable: true,
+      };
+    }
+    if (status === 404 || status === 410) {
+      return {
+        status,
+        message: json?.error || `Conteúdo não encontrado ou removido no servidor IPTV (HTTP ${status}).`,
+        recoverable: false,
+      };
+    }
+    if (status === 403) {
+      return {
+        status,
+        message: json?.error || 'Acesso recusado pelo servidor IPTV ou proteção Cloudflare (HTTP 403).',
+        recoverable: false,
+      };
+    }
+    if (status === 429) {
+      return {
+        status,
+        message: json?.error || 'Servidor IPTV temporariamente sobrecarregado (HTTP 429).',
+        recoverable: true,
+      };
+    }
+    return {
+      status,
+      message: json?.error || `O servidor IPTV respondeu com erro (HTTP ${status}).`,
+      recoverable: status >= 500,
+    };
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+function classifyResolveError(msg: string): {
+  category: PlayerErrorCategory;
+  recoverable: boolean;
+} {
+  const lower = msg.toLowerCase();
+  if (/404|410|não encontrad|removid/.test(lower)) {
+    return {category: 'provider_http', recoverable: false};
+  }
+  if (/401|403|credenciais|bloqueado|recusad|expirad/.test(lower)) {
+    return {category: 'provider_http', recoverable: false};
+  }
+  if (/429|sobrecarregado/.test(lower)) {
+    return {category: 'provider_http', recoverable: true};
+  }
+  if (/html|json inválid|vazia/.test(lower)) {
+    return {category: 'provider_http', recoverable: false};
+  }
+  if (/tempo esgotado|timeout/.test(lower)) {
+    return {category: 'timeout', recoverable: true};
+  }
+  return {category: 'network', recoverable: true};
 }
 
 export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
@@ -425,6 +499,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         initialResumeRef.current = activeVideo.currentTime;
       }
 
+      const maxRetries =
+        target.mediaType === 'live' ? MAX_LIVE_AUTO_RETRIES : MAX_VOD_AUTO_RETRIES;
       const currentRetries = autoRetryCountRef.current;
       console.warn('[Cineva Player] Playback error', {
         errorType: category,
@@ -437,7 +513,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       const hasBackupAvailable =
         Boolean(resolvedBackupRef.current) && !useBackupStreamRef.current;
 
-      if ((recoverable || hasBackupAvailable) && currentRetries < MAX_AUTO_RETRIES) {
+      if ((recoverable || hasBackupAvailable) && currentRetries < maxRetries) {
         const nextRetryNum = currentRetries + 1;
         autoRetryCountRef.current = nextRetryNum;
         if (hasBackupAvailable && (nextRetryNum >= 2 || !recoverable)) {
@@ -447,7 +523,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         teardownPlayback();
         setIsLoading(true);
         setStatusNotice(
-          `Reconectando transmissão (${nextRetryNum}/${MAX_AUTO_RETRIES})...`,
+          `Reconectando transmissão (${nextRetryNum}/${maxRetries})...`,
         );
 
         retryTimerRef.current = window.setTimeout(() => {
@@ -466,12 +542,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     const startPlayback = async () => {
       let src = target.streamUrl?.trim() || '';
       let hintedFormat = target.streamFormat;
+      let detectedCodecs = target.detectedCodecs;
 
-      // Resolve playback URL from backend (also refresh token/url on retries when resolver is available)
+      // Always resolve fresh & verified source from backend when resolver is available (probes format, HTTP errors & redirects)
       if (
         resolvePlaybackRef.current &&
         !target.isDemo &&
-        (!src || attemptSeed > 0) &&
         !useBackupStreamRef.current
       ) {
         try {
@@ -479,14 +555,18 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           resolveAbortRef.current = controller;
           const resolvedId =
             target.mediaType === 'series' && target.episodeId ? target.episodeId : target.id;
+          const seriesHint =
+            target.mediaType === 'series' ? target.seriesId || target.id : undefined;
           const resolved = await resolvePlaybackRef.current(
             target.mediaType,
             resolvedId,
             controller.signal,
+            seriesHint,
           );
           if (playbackSessionIdRef.current !== sessionId) return;
           src = resolved.streamUrl?.trim() || '';
           hintedFormat = resolved.streamFormat || hintedFormat;
+          detectedCodecs = resolved.detectedCodecs || detectedCodecs;
           if (resolved.backupStreamUrl && resolved.backupStreamFormat) {
             resolvedBackupRef.current = {
               url: resolved.backupStreamUrl,
@@ -500,7 +580,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             err instanceof Error
               ? err.message
               : 'Falha ao obter endereço de reprodução do provedor.';
-          handleFailure('network', msg, true, hintedFormat || 'unknown', '[unresolved]');
+          const classified = classifyResolveError(msg);
+          handleFailure(
+            classified.category,
+            msg,
+            classified.recoverable,
+            hintedFormat || 'unknown',
+            '[unresolved]',
+          );
           return;
         }
       }
@@ -519,6 +606,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         setIsLoading(false);
         return;
       }
+
+      setHasActiveSource(true);
 
       let parsedUrl: URL;
       try {
@@ -987,7 +1076,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         scheduleHealthyCounterReset();
       };
 
-      const onNativeError = () => {
+      const onNativeError = async () => {
         if (playbackSessionIdRef.current !== sessionId) return;
         clearStartupTimer();
         const code = video.error?.code;
@@ -1007,10 +1096,47 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           code === MediaError.MEDIA_ERR_DECODE ||
           code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED
         ) {
-          const formatHint =
-            format === 'mkv'
-              ? 'Arquivo MKV com codec de vídeo/áudio (como HEVC ou AC3) incompatível com o navegador.'
-              : 'Formato ou codec de vídeo incompatível com este navegador, ou resposta inválida do servidor IPTV.';
+          // Inspect proxy HTTP status first so HTTP 404/403/401/429/502 isn't misreported as codec incompatibility
+          const diag = await diagnoseProxyError(src);
+          if (playbackSessionIdRef.current !== sessionId) return;
+
+          if (diag && diag.status && diag.status >= 400) {
+            handleFailure(
+              diag.status === 401 ? 'network' : 'provider_http',
+              diag.message || `O servidor IPTV retornou HTTP ${diag.status}.`,
+              diag.recoverable,
+              format,
+              redactedUrl,
+            );
+            return;
+          }
+
+          if (!src.startsWith('/api/')) {
+            // Direct HTTPS CDN fallback (Cloudflare WAF bypass) failed in browser
+            handleFailure(
+              'provider_http',
+              'Não foi possível carregar o vídeo pela CDN do provedor (bloqueio HTTP 403/Cloudflare, link expirado ou codec incompatível no navegador).',
+              autoRetryCountRef.current === 0 && Boolean(resolvePlaybackRef.current),
+              format,
+              redactedUrl,
+            );
+            return;
+          }
+
+          let formatHint: string;
+          if (detectedCodecs?.video === 'hevc') {
+            formatHint =
+              'Este vídeo utiliza codec HEVC (H.265), que não é suportado pelo decodificador deste navegador.';
+          } else if (detectedCodecs?.audio === 'ac3' || detectedCodecs?.audio === 'eac3') {
+            formatHint =
+              'Este vídeo utiliza áudio Dolby AC3/E-AC3, incompatível com reprodução nativa em navegadores.';
+          } else if (format === 'mkv') {
+            formatHint =
+              'Arquivo MKV com codec de vídeo ou áudio (como HEVC/H.265 ou AC3) incompatível com este navegador.';
+          } else {
+            formatHint =
+              'Codec de vídeo ou áudio incompatível com este navegador (ex.: HEVC/H.265 ou AC3).';
+          }
           handleFailure('format', formatHint, target.mediaType === 'live', format, redactedUrl);
           return;
         }

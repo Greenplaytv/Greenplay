@@ -1,9 +1,10 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   AlertCircle,
   ArrowLeft,
   Bookmark,
   Check,
+  Eye,
   Play,
   RotateCcw,
 } from 'lucide-react';
@@ -12,6 +13,10 @@ import {MediaCard} from '../components/MediaCard';
 import {MediaImage} from '../components/MediaImage';
 import {HeroSkeleton} from '../components/Skeletons';
 import {getDemoItemDetail} from '../data/demoCatalog';
+import type {
+  ResolvedStoppedEpisode,
+  SharedEpisodeProgress,
+} from '../hooks/useServerSeriesHistory';
 import {fetchItemDetail} from '../services/iptvApi';
 import type {
   ContinueWatchingEntry,
@@ -27,6 +32,15 @@ interface DetailPageProps {
   isFavorite: (type: MediaItem['type'], id: string) => boolean;
   onToggleFavorite: (item: MediaItem) => void;
   getSavedPosition: (key: string) => ContinueWatchingEntry | undefined;
+  getStoppedEpisode?: (
+    series: {id: string; title: string},
+    allEpisodes: EpisodeItem[],
+    fallbackEntry?: ContinueWatchingEntry,
+  ) => ResolvedStoppedEpisode | null;
+  getEpisodeSavedProgress?: (
+    series: {id: string; title: string},
+    episode: EpisodeItem,
+  ) => SharedEpisodeProgress | undefined;
   onPlayMovie: (movie: MediaItem, resumeAtSeconds?: number) => void;
   onPlayEpisode: (
     series: SeriesDetail,
@@ -38,6 +52,17 @@ interface DetailPageProps {
   onBack: () => void;
 }
 
+function formatResumeHint(totalSeconds: number): string {
+  const sec = Math.max(0, Math.floor(totalSeconds));
+  const hrs = Math.floor(sec / 3600);
+  const mins = Math.floor((sec % 3600) / 60);
+  const rem = sec % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
+  return `${mins}:${String(rem).padStart(2, '0')}`;
+}
+
 export const DetailPage: React.FC<DetailPageProps> = ({
   mediaType,
   mediaId,
@@ -45,6 +70,8 @@ export const DetailPage: React.FC<DetailPageProps> = ({
   isFavorite,
   onToggleFavorite,
   getSavedPosition,
+  getStoppedEpisode,
+  getEpisodeSavedProgress,
   onPlayMovie,
   onPlayEpisode,
   onSelectRelated,
@@ -56,6 +83,11 @@ export const DetailPage: React.FC<DetailPageProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
+
+  const getSavedPositionRef = useRef(getSavedPosition);
+  const getStoppedEpisodeRef = useRef(getStoppedEpisode);
+  getSavedPositionRef.current = getSavedPosition;
+  getStoppedEpisodeRef.current = getStoppedEpisode;
 
   useEffect(() => {
     let active = true;
@@ -74,7 +106,17 @@ export const DetailPage: React.FC<DetailPageProps> = ({
         setItem(res.item);
         setRelated(res.related);
         if (res.item.type === 'series' && 'seasons' in res.item && res.item.seasons.length > 0) {
-          setSelectedSeason(res.item.seasons[0].seasonNumber);
+          const loadedSeries = res.item as SeriesDetail;
+          const loadedEpisodes = loadedSeries.seasons.flatMap((s) => s.episodes);
+          const legacySaved = getSavedPositionRef.current(`series:${loadedSeries.id}`);
+          const resolved = getStoppedEpisodeRef.current?.(
+            loadedSeries,
+            loadedEpisodes,
+            legacySaved,
+          );
+          setSelectedSeason(
+            resolved?.episode.seasonNumber ?? loadedSeries.seasons[0].seasonNumber,
+          );
         }
       } catch (err) {
         if (!active) return;
@@ -100,6 +142,28 @@ export const DetailPage: React.FC<DetailPageProps> = ({
       seriesDetail?.seasons[0],
     [seriesDetail, selectedSeason],
   );
+
+  const savedSeriesEntry =
+    item?.type === 'series' ? getSavedPosition(`series:${item.id}`) : undefined;
+
+  const stoppedEpisodeInfo = useMemo<ResolvedStoppedEpisode | null>(() => {
+    if (!seriesDetail) return null;
+    if (getStoppedEpisode) {
+      return getStoppedEpisode(seriesDetail, allEpisodes, savedSeriesEntry);
+    }
+    if (savedSeriesEntry?.episodeId) {
+      const matched = allEpisodes.find((e) => e.id === savedSeriesEntry.episodeId);
+      if (matched) {
+        return {
+          episode: matched,
+          positionSeconds: savedSeriesEntry.positionSeconds,
+          durationSeconds: savedSeriesEntry.durationSeconds,
+          updatedAt: savedSeriesEntry.updatedAt,
+        };
+      }
+    }
+    return null;
+  }, [seriesDetail, allEpisodes, savedSeriesEntry, getStoppedEpisode]);
 
   if (loading) {
     return <HeroSkeleton />;
@@ -136,8 +200,6 @@ export const DetailPage: React.FC<DetailPageProps> = ({
 
   const savedMovieEntry =
     item.type === 'movie' ? getSavedPosition(`movie:${item.id}`) : undefined;
-  const savedSeriesEntry =
-    item.type === 'series' ? getSavedPosition(`series:${item.id}`) : undefined;
 
   const fav = isFavorite(item.type, item.id);
 
@@ -150,17 +212,14 @@ export const DetailPage: React.FC<DetailPageProps> = ({
 
   const handlePrimaryPlay = () => {
     if (seriesDetail) {
-      const targetEp =
-        (savedSeriesEntry?.episodeId &&
-          allEpisodes.find((e) => e.id === savedSeriesEntry.episodeId)) ||
-        allEpisodes[0];
+      const targetEp = stoppedEpisodeInfo?.episode || allEpisodes[0];
       if (targetEp) {
         onPlayEpisode(
           seriesDetail,
           targetEp,
           allEpisodes,
-          savedSeriesEntry?.episodeId === targetEp.id
-            ? savedSeriesEntry.positionSeconds
+          stoppedEpisodeInfo?.episode.id === targetEp.id
+            ? stoppedEpisodeInfo.positionSeconds
             : undefined,
         );
       }
@@ -235,7 +294,7 @@ export const DetailPage: React.FC<DetailPageProps> = ({
                 >
                   <Play className="h-4 w-4 fill-current shrink-0" />
                   <span>
-                    {savedMovieEntry || savedSeriesEntry ? 'Retomar reprodução' : 'Assistir'}
+                    {savedMovieEntry || stoppedEpisodeInfo ? 'Retomar reprodução' : 'Assistir'}
                   </span>
                 </button>
 
@@ -295,30 +354,51 @@ export const DetailPage: React.FC<DetailPageProps> = ({
           ) : (
             <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-4">
               {activeSeason.episodes.map((ep) => {
-                const isLastWatched = savedSeriesEntry?.episodeId === ep.id;
+                const isLastStopped = stoppedEpisodeInfo?.episode.id === ep.id;
+                const sharedEpProgress = !isLastStopped
+                  ? getEpisodeSavedProgress?.(seriesDetail, ep)
+                  : undefined;
+
+                const effectivePositionSeconds = isLastStopped
+                  ? stoppedEpisodeInfo.positionSeconds
+                  : sharedEpProgress?.positionSeconds;
+                const effectiveDurationSeconds = isLastStopped
+                  ? stoppedEpisodeInfo.durationSeconds
+                  : sharedEpProgress?.durationSeconds || 0;
+
                 const progressPct =
-                  isLastWatched &&
-                  savedSeriesEntry.durationSeconds > 0
+                  effectivePositionSeconds && effectiveDurationSeconds > 0
                     ? Math.round(
-                        (savedSeriesEntry.positionSeconds /
-                          savedSeriesEntry.durationSeconds) *
-                          100,
+                        (effectivePositionSeconds / effectiveDurationSeconds) * 100,
                       )
                     : 0;
 
+                const openThisEpisode = () => {
+                  const matchedEp =
+                    allEpisodes.find((candidate) => candidate.id === ep.id) || ep;
+                  onPlayEpisode(
+                    seriesDetail,
+                    matchedEp,
+                    allEpisodes,
+                    effectivePositionSeconds && effectivePositionSeconds > 0
+                      ? effectivePositionSeconds
+                      : undefined,
+                  );
+                };
+
                 return (
-                  <button
+                  <div
                     key={ep.id}
-                    type="button"
-                    onClick={() =>
-                      onPlayEpisode(
-                        seriesDetail,
-                        ep,
-                        allEpisodes,
-                        isLastWatched ? savedSeriesEntry?.positionSeconds : undefined,
-                      )
-                    }
-                    className="group text-left flex gap-4 p-3 rounded-xl bg-[#0D1210] border border-white/[0.06] hover:border-emerald-500/40 transition-all cursor-pointer"
+                    role="button"
+                    tabIndex={0}
+                    onClick={openThisEpisode}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openThisEpisode();
+                      }
+                    }}
+                    className="group text-left flex gap-4 p-3 rounded-xl bg-[#0D1210] border border-white/[0.06] hover:border-emerald-500/40 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                   >
                     <div className="relative w-32 sm:w-40 aspect-video rounded-lg overflow-hidden bg-[#070A08] shrink-0">
                       <MediaImage
@@ -347,9 +427,30 @@ export const DetailPage: React.FC<DetailPageProps> = ({
                         <span>
                           T{String(ep.seasonNumber).padStart(2, '0')} · E{String(ep.episodeNumber).padStart(2, '0')}
                         </span>
-                        {ep.duration && (
-                          <span className="text-[#8C9B93]">{ep.duration}</span>
-                        )}
+                        <div className="flex items-center gap-2 shrink-0">
+                          {isLastStopped && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openThisEpisode();
+                              }}
+                              onKeyDown={(e) => e.stopPropagation()}
+                              title={
+                                stoppedEpisodeInfo.positionSeconds > 0
+                                  ? `Continuar de onde parei (${formatResumeHint(stoppedEpisodeInfo.positionSeconds)})`
+                                  : 'Abrir episódio onde parei de assistir'
+                              }
+                              aria-label="Abrir episódio onde parei de assistir"
+                              className="inline-flex items-center justify-center h-6 w-6 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/30 hover:text-emerald-200 transition-colors cursor-pointer"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          {ep.duration && (
+                            <span className="text-[#8C9B93]">{ep.duration}</span>
+                          )}
+                        </div>
                       </div>
                       <h3 className="mt-1 text-sm sm:text-base font-semibold text-[#F3F6F4] group-hover:text-emerald-300 transition-colors line-clamp-1">
                         {ep.title}
@@ -360,7 +461,7 @@ export const DetailPage: React.FC<DetailPageProps> = ({
                         </p>
                       )}
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>

@@ -133,11 +133,17 @@ export interface GlobalSearchResponse {
   episodes: (EpisodeItem & { seriesTitle: string; seriesPoster: string })[];
 }
 
+export interface DetectedMediaCodecs {
+  video?: string;
+  audio?: string;
+}
+
 export interface PlaybackSourceResponse {
   streamUrl: string;
   streamFormat: 'hls' | 'mp4' | 'mkv' | 'ts' | 'unsupported';
   backupStreamUrl?: string;
   backupStreamFormat?: 'hls' | 'mp4' | 'mkv' | 'ts' | 'unsupported';
+  detectedCodecs?: DetectedMediaCodecs;
 }
 
 export interface PlayerTarget {
@@ -151,6 +157,7 @@ export interface PlayerTarget {
   streamFormat?: 'hls' | 'mp4' | 'mkv' | 'ts' | 'unsupported';
   backupStreamUrl?: string;
   backupStreamFormat?: 'hls' | 'mp4' | 'mkv' | 'ts' | 'unsupported';
+  detectedCodecs?: DetectedMediaCodecs;
   isDemo?: boolean;
   seriesId?: string;
   episodeId?: string;
