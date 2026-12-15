@@ -4,6 +4,11 @@ import {BrandLogo} from '../components/BrandLogo';
 import {loginM3U, loginXtream} from '../services/iptvApi';
 import type {AuthSessionInfo} from '../types/catalog';
 
+const WHATSAPP_NUMBER = '5573991985032';
+const WHATSAPP_MESSAGE =
+  'Olá! Quero assinar o plano mensal do Cineva por R$ 20. Pode me passar as informações?';
+const WHATSAPP_SUBSCRIBE_URL = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(WHATSAPP_MESSAGE)}`;
+
 interface LoginPageProps {
   onAuthenticated: (session: AuthSessionInfo) => void;
   onEnterDemo: () => void;
@@ -359,8 +364,35 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               </form>
             )}
 
+            {/* Subscription CTA via WhatsApp */}
+            <div className="mt-5">
+              <div className="mb-3.5 flex items-center gap-3">
+                <div className="h-px flex-1 bg-white/[0.08]" />
+                <span className="text-xs text-[#A7B3AB] whitespace-nowrap">
+                  Ainda não tem acesso?
+                </span>
+                <div className="h-px flex-1 bg-white/[0.08]" />
+              </div>
+
+              <a
+                href={WHATSAPP_SUBSCRIBE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full min-h-[48px] px-4 py-2.5 inline-flex items-center justify-center gap-2.5 rounded-[16px] border border-[#22C55E]/45 bg-[#0D1A13]/85 hover:bg-[#13261C] hover:border-[#4ADE80]/75 active:scale-[0.99] text-[#F5F7F5] text-xs sm:text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0F0D]"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  className="h-[18px] w-[18px] shrink-0 fill-current text-[#25D366]"
+                >
+                  <path d="M12.031 2C6.506 2 2.025 6.481 2.025 12.006c0 1.766.462 3.49 1.339 5.01L2 22l5.107-1.339a9.973 9.973 0 0 0 4.924 1.298h.004c5.524 0 10.004-4.481 10.006-10.005C22.043 6.482 17.556 2 12.031 2Zm5.825 14.198c-.244.688-1.425 1.316-1.969 1.397-.502.075-1.137.106-1.834-.116-.423-.135-.966-.315-1.662-.616-2.923-1.263-4.832-4.212-4.978-4.407-.145-.195-1.188-1.582-1.188-3.017 0-1.436.752-2.142 1.019-2.434.267-.292.583-.365.777-.365.195 0 .389.002.559.01.179.009.42-.068.657.501.244.585.828 2.021.9 2.167.073.146.121.316.024.511-.097.195-.146.316-.291.487-.146.17-.307.38-.438.511-.146.146-.298.304-.128.596.17.292.757 1.249 1.626 2.024 1.117.997 2.058 1.306 2.35 1.452.292.146.462.122.633-.073.17-.195.73-.852.925-1.144.195-.292.389-.244.657-.146.268.097 1.699.801 1.991.947.292.146.486.219.559.341.073.121.073.706-.171 1.394Z" />
+                </svg>
+                <span>Assinar plano mensal — R$ 20/mês</span>
+              </a>
+            </div>
+
             {/* Demo Showcase Option (strictly separated, no fake streams) */}
-            <div className="mt-6 pt-5 border-t border-white/[0.08]">
+            <div className="mt-4 pt-4 border-t border-white/[0.08]">
               <button
                 type="button"
                 onClick={onEnterDemo}
