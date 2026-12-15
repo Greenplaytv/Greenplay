@@ -1355,19 +1355,23 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const currentFitLabel =
     FIT_MODE_OPTIONS.find((opt) => opt.value === fitMode)?.shortLabel || 'Ajustar';
 
+  const seekPercent =
+    duration > 0 ? Math.min(100, Math.max(0, (Math.min(currentTime, duration) / duration) * 100)) : 0;
+  const volumePercent = Math.min(100, Math.max(0, (isMuted ? 0 : volume) * 100));
+
   return (
     <div
       ref={containerRef}
       onMouseMove={scheduleHideControls}
       onTouchStart={scheduleHideControls}
-      className="fixed inset-0 z-50 bg-black flex flex-col justify-between overflow-hidden select-none"
+      className="fixed inset-0 z-50 bg-[#050807] flex flex-col justify-between overflow-hidden select-none text-[#F5F7F5]"
       role="dialog"
       aria-modal="true"
       aria-label={`Player: ${target.title}`}
     >
       {/* Top Overlay Header */}
       <div
-        className={`relative z-30 flex items-center justify-between gap-4 px-4 sm:px-6 py-4 bg-gradient-to-b from-black/90 via-black/50 to-transparent transition-opacity duration-200 ${
+        className={`relative z-30 flex items-center justify-between gap-3 sm:gap-4 px-3 sm:px-6 py-4 bg-gradient-to-b from-[#050807]/95 via-[#050807]/60 to-transparent transition-opacity duration-200 ${
           showControls || sourceUnavailable || errorState ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
@@ -1375,17 +1379,17 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           <button
             type="button"
             onClick={handleClose}
-            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-sm font-medium transition-colors shrink-0 cursor-pointer"
+            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-2 px-3 rounded-[14px] bg-white/[0.1] hover:bg-white/[0.2] border border-white/[0.08] backdrop-blur-md text-[#F5F7F5] text-sm font-medium transition-all duration-150 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
           >
             <ArrowLeft className="h-5 w-5" />
             <span className="hidden sm:inline">Voltar</span>
           </button>
           <div className="min-w-0">
-            <h2 className="font-display text-sm sm:text-lg font-semibold text-white truncate">
+            <h2 className="font-display text-sm sm:text-lg font-semibold text-[#F5F7F5] truncate tracking-tight">
               {target.title}
             </h2>
             {target.subtitle && (
-              <p className="text-xs text-[#B7C4BC] truncate">{target.subtitle}</p>
+              <p className="text-xs text-[#A7B3AB] truncate">{target.subtitle}</p>
             )}
           </div>
         </div>
@@ -1395,9 +1399,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             <button
               type="button"
               onClick={() => setDrawerMode(drawerMode === 'episodes' ? 'none' : 'episodes')}
-              className="min-h-[44px] inline-flex items-center gap-2 px-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-medium transition-colors cursor-pointer"
+              className="min-h-[44px] inline-flex items-center gap-2 px-3.5 rounded-[14px] bg-white/[0.1] hover:bg-white/[0.2] border border-white/[0.08] backdrop-blur-md text-[#F5F7F5] text-xs sm:text-sm font-medium transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
             >
-              <ListVideo className="h-4 w-4 text-emerald-400" />
+              <ListVideo className="h-4 w-4 text-[#4ADE80]" />
               <span className="hidden sm:inline">Episódios</span>
             </button>
           )}
@@ -1406,9 +1410,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             <button
               type="button"
               onClick={() => setDrawerMode(drawerMode === 'channels' ? 'none' : 'channels')}
-              className="min-h-[44px] inline-flex items-center gap-2 px-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-medium transition-colors cursor-pointer"
+              className="min-h-[44px] inline-flex items-center gap-2 px-3.5 rounded-[14px] bg-white/[0.1] hover:bg-white/[0.2] border border-white/[0.08] backdrop-blur-md text-[#F5F7F5] text-xs sm:text-sm font-medium transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
             >
-              <Radio className="h-4 w-4 text-emerald-400" />
+              <Radio className="h-4 w-4 text-[#4ADE80]" />
               <span className="hidden sm:inline">Canais</span>
             </button>
           )}
@@ -1416,17 +1420,17 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       </div>
 
       {/* Main Video Stage */}
-      <div className="absolute inset-0 flex items-center justify-center bg-black">
+      <div className="absolute inset-0 flex items-center justify-center bg-[#050807]">
         {sourceUnavailable ? (
           /* Clean Unavailable Source State (Zero fake playback links) */
-          <div className="relative z-20 max-w-md mx-auto px-6 text-center">
-            <div className="mx-auto mb-5 h-14 w-14 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 flex items-center justify-center">
-              <Plug className="h-7 w-7 text-emerald-400" />
+          <div className="relative z-20 max-w-md w-[calc(100%-2rem)] mx-auto rounded-[24px] border border-white/[0.08] bg-[#0A0F0D]/95 backdrop-blur-xl p-6 sm:p-8 text-center shadow-[0_24px_60px_-16px_rgba(0,0,0,0.9)]">
+            <div className="mx-auto mb-5 h-14 w-14 rounded-2xl border border-[#22C55E]/30 bg-[#22C55E]/10 flex items-center justify-center">
+              <Plug className="h-7 w-7 text-[#4ADE80]" />
             </div>
-            <h3 className="font-display text-xl sm:text-2xl font-semibold text-white">
+            <h3 className="font-display text-xl sm:text-2xl font-semibold text-[#F5F7F5]">
               Reprodução ainda não disponível
             </h3>
-            <p className="mt-2.5 text-sm text-[#9CA8A2] leading-relaxed">
+            <p className="mt-2.5 text-sm text-[#A7B3AB] leading-relaxed">
               {target.isDemo
                 ? 'Este título faz parte do catálogo de demonstração visual do Cineva. Conecte sua lista IPTV real (Xtream Codes ou M3U) para assistir a transmissões e vídeos.'
                 : 'Nenhuma fonte de vídeo compatível foi encontrada para este conteúdo no momento.'}
@@ -1439,7 +1443,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     handleClose();
                     onConnectIptv();
                   }}
-                  className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#04120B] font-semibold text-sm transition-colors cursor-pointer"
+                  className="w-full sm:w-auto min-h-[46px] px-5 py-2.5 rounded-[14px] bg-gradient-to-r from-[#22C55E] to-[#16A34A] hover:from-[#4ADE80] hover:to-[#22C55E] text-[#04120B] font-semibold text-sm transition-all duration-150 shadow-[0_10px_24px_-8px_rgba(34,197,94,0.55)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
                 >
                   Conectar lista IPTV
                 </button>
@@ -1447,7 +1451,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <button
                 type="button"
                 onClick={handleClose}
-                className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl border border-white/15 bg-white/[0.06] hover:bg-white/[0.12] text-white text-sm font-medium transition-colors cursor-pointer"
+                className="w-full sm:w-auto min-h-[46px] px-5 py-2.5 rounded-[14px] border border-white/[0.12] bg-[#121A16] hover:bg-white/[0.1] text-[#F5F7F5] text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
               >
                 Voltar ao catálogo
               </button>
@@ -1484,10 +1488,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             />
 
             {isLoading && !errorState && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 pointer-events-none px-6 text-center">
-                <div className="h-12 w-12 rounded-full border-2 border-emerald-500/30 border-t-emerald-400 animate-spin" />
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3.5 pointer-events-none px-6 text-center">
+                <div className="h-12 w-12 rounded-full border-[3px] border-[#22C55E]/25 border-t-[#4ADE80] animate-spin shadow-[0_0_24px_rgba(34,197,94,0.3)]" />
                 {statusNotice && (
-                  <p className="text-xs sm:text-sm text-[#D1DBD5] bg-black/75 px-3.5 py-1.5 rounded-lg border border-white/10">
+                  <p className="text-xs sm:text-sm text-[#F5F7F5] bg-[#0A0F0D]/85 backdrop-blur-md px-4 py-2 rounded-[14px] border border-white/[0.1] shadow-lg">
                     {statusNotice}
                   </p>
                 )}
@@ -1495,18 +1499,20 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             )}
 
             {errorState && (
-              <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/85 p-6">
-                <div className="max-w-md text-center">
-                  <AlertCircle className="h-10 w-10 text-red-400 mx-auto mb-3" />
-                  <h3 className="font-display text-lg font-semibold text-white">
+              <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#050807]/90 backdrop-blur-sm p-4 sm:p-6">
+                <div className="max-w-md w-full rounded-[24px] border border-white/[0.08] bg-[#0A0F0D]/95 p-6 sm:p-8 text-center shadow-[0_24px_60px_-16px_rgba(0,0,0,0.9)]">
+                  <div className="mx-auto mb-4 h-12 w-12 rounded-2xl bg-red-500/10 border border-red-500/25 flex items-center justify-center">
+                    <AlertCircle className="h-6 w-6 text-red-400" />
+                  </div>
+                  <h3 className="font-display text-lg sm:text-xl font-semibold text-[#F5F7F5]">
                     Erro na reprodução
                   </h3>
-                  <p className="mt-2 text-sm text-[#B7C4BC]">{errorState.message}</p>
-                  <div className="mt-5 flex items-center justify-center gap-3">
+                  <p className="mt-2 text-sm text-[#A7B3AB] leading-relaxed">{errorState.message}</p>
+                  <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
                     <button
                       type="button"
                       onClick={handleManualRetry}
-                      className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#04120B] font-semibold text-sm cursor-pointer"
+                      className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-[14px] bg-gradient-to-r from-[#22C55E] to-[#16A34A] hover:from-[#4ADE80] hover:to-[#22C55E] text-[#04120B] font-semibold text-sm transition-all duration-150 shadow-[0_10px_24px_-8px_rgba(34,197,94,0.55)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
                     >
                       <RotateCcw className="h-4 w-4" />
                       <span>Tentar novamente</span>
@@ -1514,7 +1520,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     <button
                       type="button"
                       onClick={handleClose}
-                      className="min-h-[44px] px-5 py-2.5 rounded-xl border border-white/15 bg-white/10 text-white text-sm cursor-pointer"
+                      className="w-full sm:w-auto min-h-[46px] px-5 py-2.5 rounded-[14px] border border-white/[0.12] bg-[#121A16] hover:bg-white/[0.1] text-[#F5F7F5] text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
                     >
                       Fechar
                     </button>
@@ -1529,7 +1535,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       {/* Bottom Controls Bar */}
       {hasActiveSource && !sourceUnavailable && !errorState && (
         <div
-          className={`relative z-30 px-4 sm:px-6 pb-5 pt-10 bg-gradient-to-t from-black/95 via-black/65 to-transparent transition-opacity duration-200 ${
+          className={`relative z-30 px-3 sm:px-6 pb-5 pb-safe pt-12 bg-gradient-to-t from-[#050807]/95 via-[#050807]/75 to-transparent transition-opacity duration-200 ${
             showControls || showFitMenu ? 'opacity-100' : 'opacity-0 pointer-events-none'
           }`}
         >
@@ -1539,7 +1545,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <button
                 type="button"
                 onClick={handleSkipIntro}
-                className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg border border-emerald-500/45 bg-[#0D1210]/90 hover:bg-emerald-500 text-emerald-300 hover:text-[#04120B] text-xs font-semibold tracking-wide backdrop-blur-md transition-colors shadow-lg cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-[12px] border border-[#22C55E]/45 bg-[#0A0F0D]/90 hover:bg-[#22C55E] text-[#4ADE80] hover:text-[#04120B] text-xs font-semibold tracking-wide backdrop-blur-md transition-all duration-150 shadow-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
               >
                 <FastForward className="h-3.5 w-3.5 shrink-0" />
                 <span>Pular abertura</span>
@@ -1549,8 +1555,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
           {/* Seek Bar for VOD */}
           {target.mediaType !== 'live' && duration > 0 && (
-            <div className="mb-3 flex items-center gap-3">
-              <span className="font-mono text-xs tabular-nums text-[#D1DBD5] w-14 text-right shrink-0">
+            <div className="mb-3.5 flex items-center gap-2.5 sm:gap-3">
+              <span className="font-mono text-xs tabular-nums text-[#F5F7F5] w-12 sm:w-14 text-right shrink-0">
                 {formatTime(currentTime)}
               </span>
               <input
@@ -1560,9 +1566,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 value={Math.min(currentTime, duration)}
                 onChange={handleSeek}
                 aria-label="Posição da reprodução"
-                className="w-full h-1.5 accent-emerald-400 cursor-pointer bg-white/20 rounded-lg"
+                className="cineva-range w-full cursor-pointer"
+                style={{
+                  background: `linear-gradient(to right, #22C55E ${seekPercent}%, rgba(255, 255, 255, 0.2) ${seekPercent}%)`,
+                }}
               />
-              <span className="font-mono text-xs tabular-nums text-[#9CA8A2] w-14 shrink-0">
+              <span className="font-mono text-xs tabular-nums text-[#A7B3AB] w-12 sm:w-14 shrink-0">
                 {formatTime(duration)}
               </span>
             </div>
@@ -1573,7 +1582,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <button
                 type="button"
                 onClick={togglePlay}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#04120B] transition-colors cursor-pointer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] bg-[#22C55E] hover:bg-[#4ADE80] text-[#04120B] transition-all duration-150 shadow-[0_8px_22px_-6px_rgba(34,197,94,0.55)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] focus-visible:ring-offset-2 focus-visible:ring-offset-[#050807]"
                 aria-label={isPlaying ? 'Pausar' : 'Reproduzir'}
               >
                 {isPlaying ? (
@@ -1586,7 +1595,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <button
                 type="button"
                 onClick={() => handleJumpSeconds(-1)}
-                className="min-h-[44px] min-w-[44px] px-2.5 sm:px-3 inline-flex items-center justify-center gap-1 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-mono font-semibold tabular-nums transition-colors cursor-pointer"
+                className="min-h-[44px] min-w-[44px] px-2.5 sm:px-3 inline-flex items-center justify-center gap-1 rounded-[14px] bg-white/[0.1] hover:bg-white/[0.2] border border-white/[0.08] backdrop-blur-md text-[#F5F7F5] text-xs font-mono font-semibold tabular-nums transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
                 aria-label="Voltar 10 segundos"
                 title="Voltar 10 segundos"
               >
@@ -1597,7 +1606,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <button
                 type="button"
                 onClick={() => handleJumpSeconds(1)}
-                className="min-h-[44px] min-w-[44px] px-2.5 sm:px-3 inline-flex items-center justify-center gap-1 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-mono font-semibold tabular-nums transition-colors cursor-pointer"
+                className="min-h-[44px] min-w-[44px] px-2.5 sm:px-3 inline-flex items-center justify-center gap-1 rounded-[14px] bg-white/[0.1] hover:bg-white/[0.2] border border-white/[0.08] backdrop-blur-md text-[#F5F7F5] text-xs font-mono font-semibold tabular-nums transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
                 aria-label="Adiantar 10 segundos"
                 title="Adiantar 10 segundos"
               >
@@ -1608,7 +1617,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <button
                 type="button"
                 onClick={toggleMute}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] bg-white/[0.1] hover:bg-white/[0.2] border border-white/[0.08] backdrop-blur-md text-[#F5F7F5] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
                 aria-label={isMuted ? 'Ativar som' : 'Silenciar'}
               >
                 {isMuted || volume === 0 ? (
@@ -1626,12 +1635,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 value={isMuted ? 0 : volume}
                 onChange={handleVolumeChange}
                 aria-label="Volume"
-                className="hidden sm:block w-24 h-1.5 accent-emerald-400 cursor-pointer"
+                className="cineva-range hidden sm:block w-24 cursor-pointer"
+                style={{
+                  background: `linear-gradient(to right, #22C55E ${volumePercent}%, rgba(255, 255, 255, 0.2) ${volumePercent}%)`,
+                }}
               />
 
               {target.mediaType === 'live' && (
-                <span className="ml-1 sm:ml-2 inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-emerald-400 uppercase">
-                  <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="ml-1 sm:ml-2 inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#4ADE80] uppercase">
+                  <span className="h-2 w-2 rounded-full bg-[#22C55E] animate-pulse" />
                   AO VIVO
                 </span>
               )}
@@ -1642,9 +1654,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectEpisode(nextEpisode)}
-                  className="min-h-[44px] inline-flex items-center gap-2 px-3 sm:px-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-medium transition-colors cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center gap-2 px-3 sm:px-3.5 rounded-[14px] bg-white/[0.1] hover:bg-white/[0.2] border border-white/[0.08] backdrop-blur-md text-[#F5F7F5] text-xs sm:text-sm font-medium transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
                 >
-                  <SkipForward className="h-4 w-4 text-emerald-400" />
+                  <SkipForward className="h-4 w-4 text-[#4ADE80]" />
                   <span className="hidden sm:inline">Próximo episódio</span>
                 </button>
               )}
@@ -1657,10 +1669,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     setShowFitMenu((prev) => !prev);
                     scheduleHideControls();
                   }}
-                  className={`min-h-[44px] inline-flex items-center gap-2 px-3 rounded-xl border text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                  className={`min-h-[44px] inline-flex items-center gap-2 px-3 rounded-[14px] border backdrop-blur-md text-xs sm:text-sm font-medium transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${
                     showFitMenu || fitMode !== 'contain'
-                      ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300'
-                      : 'border-transparent bg-white/10 hover:bg-white/20 text-white'
+                      ? 'border-[#22C55E]/45 bg-[#22C55E]/15 text-[#4ADE80]'
+                      : 'border-white/[0.08] bg-white/[0.1] hover:bg-white/[0.2] text-[#F5F7F5]'
                   }`}
                   aria-label="Escolher preenchimento das bordas"
                   aria-expanded={showFitMenu}
@@ -1672,11 +1684,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
                 {showFitMenu && (
                   <div
-                    className="absolute right-0 bottom-full mb-2 w-48 rounded-xl border border-white/10 bg-[#0D1210]/95 backdrop-blur-lg p-1.5 shadow-2xl"
+                    className="absolute right-0 bottom-full mb-2.5 w-48 rounded-[16px] border border-white/[0.1] bg-[#0A0F0D]/95 backdrop-blur-xl p-1.5 shadow-[0_20px_48px_-12px_rgba(0,0,0,0.9)]"
                     role="menu"
                     aria-label="Modo de preenchimento das bordas"
                   >
-                    <div className="px-2.5 py-1.5 text-[11px] font-medium text-[#8C9B93]">
+                    <div className="px-2.5 py-1.5 text-[11px] font-medium text-[#A7B3AB]">
                       Preenchimento das bordas
                     </div>
                     {FIT_MODE_OPTIONS.map((option) => {
@@ -1688,14 +1700,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                           role="menuitemradio"
                           aria-checked={active}
                           onClick={() => handleSelectFitMode(option.value)}
-                          className={`w-full min-h-[40px] px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 text-xs font-medium transition-colors cursor-pointer ${
+                          className={`w-full min-h-[40px] px-2.5 py-2 rounded-[10px] flex items-center justify-between gap-2 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${
                             active
-                              ? 'bg-emerald-500/15 text-emerald-300'
-                              : 'text-[#D1DBD5] hover:bg-white/[0.06]'
+                              ? 'bg-[#22C55E]/15 text-[#4ADE80]'
+                              : 'text-[#F5F7F5] hover:bg-white/[0.06]'
                           }`}
                         >
                           <span>{option.label}</span>
-                          {active && <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />}
+                          {active && <Check className="h-3.5 w-3.5 text-[#4ADE80] shrink-0" />}
                         </button>
                       );
                     })}
@@ -1706,7 +1718,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <button
                 type="button"
                 onClick={toggleFullscreen}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] bg-white/[0.1] hover:bg-white/[0.2] border border-white/[0.08] backdrop-blur-md text-[#F5F7F5] transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
                 aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
               >
                 {isFullscreen ? (
@@ -1722,15 +1734,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
       {/* Episode or Channel Switcher Side Drawer */}
       {drawerMode !== 'none' && (
-        <aside className="absolute top-0 right-0 bottom-0 z-40 w-full max-w-sm bg-[#0B100E]/95 backdrop-blur-lg border-l border-white/10 flex flex-col">
+        <aside className="absolute top-0 right-0 bottom-0 z-40 w-full max-w-sm bg-[#0A0F0D]/95 backdrop-blur-xl border-l border-white/[0.08] flex flex-col shadow-[-20px_0_50px_rgba(0,0,0,0.8)]">
           <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.08]">
-            <h3 className="font-display text-base font-semibold text-white">
+            <h3 className="font-display text-base font-semibold text-[#F5F7F5]">
               {drawerMode === 'episodes' ? 'Selecionar episódio' : 'Trocar de canal'}
             </h3>
             <button
               type="button"
               onClick={() => setDrawerMode('none')}
-              className="min-h-[44px] min-w-[44px] -mr-2 flex items-center justify-center rounded-lg text-[#9CA8A2] hover:text-white cursor-pointer"
+              className="min-h-[44px] min-w-[44px] -mr-2 flex items-center justify-center rounded-[12px] text-[#A7B3AB] hover:text-[#F5F7F5] hover:bg-white/[0.06] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
               aria-label="Fechar painel"
             >
               <X className="h-5 w-5" />
@@ -1749,12 +1761,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       onSelectEpisode?.(ep);
                       setDrawerMode('none');
                     }}
-                    className={`w-full text-left px-5 py-3.5 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-                      active ? 'bg-emerald-500/15 text-emerald-300' : 'hover:bg-white/[0.04] text-[#D1DBD5]'
+                    className={`w-full text-left px-5 py-3.5 flex items-center justify-between gap-3 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#4ADE80] ${
+                      active ? 'bg-[#22C55E]/15 text-[#4ADE80]' : 'hover:bg-white/[0.04] text-[#F5F7F5]'
                     }`}
                   >
                     <div className="min-w-0">
-                      <div className="font-mono text-xs text-emerald-400 tabular-nums">
+                      <div className="font-mono text-xs text-[#4ADE80] tabular-nums">
                         T{String(ep.seasonNumber).padStart(2, '0')} · E{String(ep.episodeNumber).padStart(2, '0')}
                       </div>
                       <div className="text-sm font-medium truncate mt-0.5">{ep.title}</div>
@@ -1775,13 +1787,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       onSelectChannel?.(ch);
                       setDrawerMode('none');
                     }}
-                    className={`w-full text-left px-5 py-3.5 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-                      active ? 'bg-emerald-500/15 text-emerald-300' : 'hover:bg-white/[0.04] text-[#D1DBD5]'
+                    className={`w-full text-left px-5 py-3.5 flex items-center justify-between gap-3 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#4ADE80] ${
+                      active ? 'bg-[#22C55E]/15 text-[#4ADE80]' : 'hover:bg-white/[0.04] text-[#F5F7F5]'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       {ch.channelNumber && (
-                        <span className="font-mono text-xs tabular-nums text-[#8C9B93] w-8 shrink-0">
+                        <span className="font-mono text-xs tabular-nums text-[#A7B3AB] w-8 shrink-0">
                           {ch.channelNumber}
                         </span>
                       )}

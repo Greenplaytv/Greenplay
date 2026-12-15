@@ -529,11 +529,19 @@ export default function App() {
 
   if (checkingSession) {
     return (
-      <div className="min-h-screen bg-[#060807] text-[#F3F6F4] flex flex-col items-center justify-center px-6">
-        <BrandLogo size="lg" showTagline />
-        <div className="mt-6 flex items-center gap-2.5 text-sm text-[#98A69E]">
-          <span className="w-4 h-4 rounded-full border-2 border-[#00E676]/30 border-t-[#00E676] animate-spin" />
-          <span>Restaurando sua conexão IPTV...</span>
+      <div className="relative min-h-screen bg-[#050807] text-[#F5F7F5] flex flex-col items-center justify-center px-6 overflow-hidden">
+        <div
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(34,197,94,0.09),transparent_62%)]"
+          aria-hidden="true"
+        />
+        <div className="relative z-10 flex flex-col items-center text-center animate-cineva-in">
+          <BrandLogo size="lg" showTagline />
+          <div className="mt-8 w-52 h-1 rounded-full bg-white/[0.08] overflow-hidden">
+            <div className="h-full w-24 rounded-full bg-gradient-to-r from-[#22C55E] to-[#4ADE80] animate-cineva-loading-bar" />
+          </div>
+          <p className="mt-4 text-sm font-medium text-[#D5DFD9] tracking-wide">
+            Restaurando sua conexão IPTV...
+          </p>
         </div>
         <OfflineIndicator />
       </div>
@@ -571,7 +579,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#060807] text-[#F3F6F4] flex flex-col">
+    <div className="min-h-screen bg-[#050807] text-[#F5F7F5] flex flex-col">
       <Header
         activeRoute={route}
         onNavigate={handleNavigate}
@@ -666,9 +674,9 @@ export default function App() {
         )}
       </main>
 
-      <footer className="hidden md:block border-t border-white/[0.06] py-6 px-10 text-xs text-[#6E7D75]">
+      <footer className="hidden md:block border-t border-white/[0.08] bg-[#0A0F0D]/60 py-6 px-10 text-xs text-[#A7B3AB]">
         <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-4">
-          <span>Cineva — Seu entretenimento em um só lugar.</span>
+          <span className="font-medium text-[#C3CEC8]">Cineva — Seu entretenimento em um só lugar.</span>
           <div className="flex items-center gap-4">
             {session.mode !== 'demo' && (
               <ValidityCountdown

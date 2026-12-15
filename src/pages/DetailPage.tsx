@@ -171,28 +171,32 @@ export const DetailPage: React.FC<DetailPageProps> = ({
 
   if (error || !item) {
     return (
-      <div className="max-w-lg mx-auto px-4 py-24 text-center">
-        <AlertCircle className="h-10 w-10 text-red-400 mx-auto mb-3" />
-        <h2 className="font-display text-xl font-semibold text-white">
-          Conteúdo indisponível
-        </h2>
-        <p className="mt-2 text-sm text-[#9CA8A2]">{error || 'Item não localizado.'}</p>
-        <div className="mt-6 flex items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={() => setReloadTick((t) => t + 1)}
-            className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 text-[#04120B] font-semibold text-sm cursor-pointer"
-          >
-            <RotateCcw className="h-4 w-4" />
-            <span>Tentar novamente</span>
-          </button>
-          <button
-            type="button"
-            onClick={onBack}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl border border-white/15 bg-white/[0.06] text-white text-sm cursor-pointer"
-          >
-            Voltar
-          </button>
+      <div className="max-w-lg mx-auto px-4 py-20 text-center animate-cineva-in">
+        <div className="rounded-[24px] border border-white/[0.08] bg-[#0A0F0D] p-8 shadow-2xl">
+          <div className="mx-auto mb-4 h-12 w-12 rounded-2xl border border-red-500/30 bg-red-500/10 flex items-center justify-center">
+            <AlertCircle className="h-6 w-6 text-red-400" />
+          </div>
+          <h2 className="font-display text-xl font-semibold text-[#F5F7F5]">
+            Conteúdo indisponível
+          </h2>
+          <p className="mt-2 text-sm text-[#A7B3AB] leading-relaxed">{error || 'Item não localizado.'}</p>
+          <div className="mt-6 flex items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => setReloadTick((t) => t + 1)}
+              className="min-h-[46px] inline-flex items-center gap-2 px-5 py-2.5 rounded-[14px] bg-[#22C55E] hover:bg-[#4ADE80] text-[#04120B] font-semibold text-sm transition-colors cursor-pointer"
+            >
+              <RotateCcw className="h-4 w-4" />
+              <span>Tentar novamente</span>
+            </button>
+            <button
+              type="button"
+              onClick={onBack}
+              className="min-h-[46px] px-5 py-2.5 rounded-[14px] border border-white/[0.14] bg-[#121A16] hover:bg-[#17221D] text-[#F5F7F5] text-sm font-medium transition-colors cursor-pointer"
+            >
+              Voltar
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -206,6 +210,7 @@ export const DetailPage: React.FC<DetailPageProps> = ({
   const metaParts = [
     item.isDemo ? 'Demonstração' : item.type === 'series' ? 'Série' : 'Filme',
     item.year,
+    item.rating && Number(item.rating) > 0 ? `★ ${item.rating}` : undefined,
     item.genres.slice(0, 3).join(', '),
     item.duration,
   ].filter(Boolean);
@@ -229,31 +234,32 @@ export const DetailPage: React.FC<DetailPageProps> = ({
   };
 
   return (
-    <div className="pb-16">
+    <div className="pb-16 animate-cineva-fade">
       {/* Banner Backdrop */}
-      <div className="relative w-full min-h-[440px] sm:min-h-[520px] overflow-hidden bg-[#060807]">
+      <div className="relative w-full min-h-[460px] sm:min-h-[540px] overflow-hidden bg-[#050807]">
         <MediaImage
           src={item.banner || item.poster}
           alt={item.title}
           fallbackType={item.type}
           priority
-          className="absolute inset-0 w-full h-full object-cover opacity-50"
+          className="absolute inset-0 w-full h-full object-cover opacity-55"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#060807] via-[#060807]/75 to-black/45" />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#060807] via-[#060807]/70 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#050807] via-[#050807]/75 to-black/40" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#050807] via-[#050807]/75 to-transparent" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_15%_80%,rgba(34,197,94,0.08),transparent_45%)]" />
 
         <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-6 pb-10 sm:pb-14">
           <button
             type="button"
             onClick={onBack}
-            className="min-h-[44px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] text-sm font-medium text-[#E2EAE5] transition-colors mb-8 cursor-pointer"
+            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-[14px] border border-white/[0.1] bg-[#121A16]/80 hover:bg-[#18221D] backdrop-blur-md text-sm font-medium text-[#F5F7F5] transition-colors mb-8 cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Voltar</span>
           </button>
 
           <div className="flex flex-col md:flex-row gap-6 sm:gap-8 items-start md:items-end">
-            <div className="w-36 sm:w-48 lg:w-56 aspect-[2/3] rounded-xl overflow-hidden border border-white/10 bg-[#0D1210] shadow-2xl shrink-0">
+            <div className="w-36 sm:w-48 lg:w-56 aspect-[2/3] rounded-[18px] overflow-hidden border border-white/[0.1] bg-[#121A16] shadow-[0_24px_48px_-12px_rgba(0,0,0,0.9)] shrink-0">
               <MediaImage
                 src={item.poster}
                 alt={item.title}
@@ -265,11 +271,11 @@ export const DetailPage: React.FC<DetailPageProps> = ({
 
             <div className="flex-1 min-w-0 max-w-2xl">
               {/* Unboxed Metadata */}
-              <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-medium text-emerald-300/90 mb-2.5">
+              <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-medium text-[#4ADE80] mb-3 tabular-nums">
                 {metaParts.map((part, idx) => (
                   <React.Fragment key={`${part}-${idx}`}>
                     {idx > 0 && (
-                      <span className="text-[#6E7D75]" aria-hidden="true">
+                      <span className="text-[#A7B3AB]/60" aria-hidden="true">
                         ·
                       </span>
                     )}
@@ -278,21 +284,21 @@ export const DetailPage: React.FC<DetailPageProps> = ({
                 ))}
               </div>
 
-              <h1 className="font-display text-2xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-[#F3F6F4] leading-[1.1] [text-wrap:balance]">
+              <h1 className="font-display text-2xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-[#F5F7F5] leading-[1.08] [text-wrap:balance]">
                 {item.title}
               </h1>
 
-              <p className="mt-4 text-sm sm:text-base text-[#C3CEC8] leading-relaxed">
+              <p className="mt-4 text-sm sm:text-base text-[#D1DCD5] leading-relaxed">
                 {item.description || 'Nenhuma sinopse detalhada fornecida pelo catálogo.'}
               </p>
 
-              <div className="mt-7 flex flex-wrap items-center gap-3">
+              <div className="mt-7 flex flex-wrap items-center gap-3.5">
                 <button
                   type="button"
                   onClick={handlePrimaryPlay}
-                  className="min-h-[46px] inline-flex items-center justify-center gap-2.5 px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#04120B] font-semibold text-sm sm:text-base transition-colors cursor-pointer"
+                  className="min-h-[48px] inline-flex items-center justify-center gap-2.5 px-7 py-3 rounded-[16px] bg-gradient-to-r from-[#22C55E] to-[#16A34A] hover:from-[#4ADE80] hover:to-[#22C55E] active:scale-[0.98] text-[#04120B] font-semibold text-sm sm:text-base shadow-[0_14px_28px_-10px_rgba(34,197,94,0.5)] transition-all duration-200 cursor-pointer"
                 >
-                  <Play className="h-4 w-4 fill-current shrink-0" />
+                  <Play className="h-[18px] w-[18px] fill-current shrink-0" />
                   <span>
                     {savedMovieEntry || stoppedEpisodeInfo ? 'Retomar reprodução' : 'Assistir'}
                   </span>
@@ -301,13 +307,13 @@ export const DetailPage: React.FC<DetailPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onToggleFavorite(item)}
-                  className={`min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border text-sm sm:text-base font-medium transition-colors cursor-pointer ${
+                  className={`min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-[16px] border text-sm sm:text-base font-medium backdrop-blur-md transition-all duration-200 cursor-pointer ${
                     fav
-                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
-                      : 'border-white/15 bg-white/[0.06] hover:bg-white/[0.12] text-[#F3F6F4]'
+                      ? 'border-[#22C55E]/50 bg-[#22C55E]/15 text-[#4ADE80]'
+                      : 'border-white/[0.16] bg-[#121A16]/75 hover:bg-[#121A16] text-[#F5F7F5]'
                   }`}
                 >
-                  {fav ? <Check className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
+                  {fav ? <Check className="h-[18px] w-[18px]" /> : <Bookmark className="h-[18px] w-[18px]" />}
                   <span>{fav ? 'Na minha lista' : 'Adicionar à minha lista'}</span>
                 </button>
               </div>
@@ -320,12 +326,12 @@ export const DetailPage: React.FC<DetailPageProps> = ({
       {seriesDetail && (
         <section className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 mt-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/[0.08]">
-            <h2 className="font-display text-xl font-semibold text-[#F3F6F4]">
+            <h2 className="font-display text-xl font-semibold text-[#F5F7F5]">
               Temporadas e episódios
             </h2>
 
             {seriesDetail.seasons.length > 0 && (
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
                 {seriesDetail.seasons.map((season) => {
                   const active = season.seasonNumber === activeSeason?.seasonNumber;
                   return (
@@ -333,10 +339,10 @@ export const DetailPage: React.FC<DetailPageProps> = ({
                       key={season.seasonNumber}
                       type="button"
                       onClick={() => setSelectedSeason(season.seasonNumber)}
-                      className={`min-h-[40px] px-4 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      className={`min-h-[42px] px-4 py-2 rounded-[14px] text-xs sm:text-sm whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer ${
                         active
-                          ? 'bg-emerald-500 text-[#04120B] font-semibold'
-                          : 'bg-[#0D1210] border border-white/[0.08] text-[#B7C4BC] hover:text-white'
+                          ? 'bg-[#22C55E] text-[#04120B] font-semibold shadow-[0_6px_16px_-6px_rgba(34,197,94,0.55)]'
+                          : 'bg-[#121A16] border border-white/[0.08] text-[#A7B3AB] hover:text-[#F5F7F5] hover:border-white/[0.18] font-medium'
                       }`}
                     >
                       {season.name}
@@ -348,11 +354,13 @@ export const DetailPage: React.FC<DetailPageProps> = ({
           </div>
 
           {!activeSeason || activeSeason.episodes.length === 0 ? (
-            <p className="py-10 text-sm text-[#8C9B93]">
-              Nenhum episódio listado para esta série no catálogo conectado.
-            </p>
+            <div className="mt-6 rounded-[20px] border border-white/[0.08] bg-[#0A0F0D] p-8 text-center">
+              <p className="text-sm text-[#A7B3AB]">
+                Nenhum episódio listado para esta série no catálogo conectado.
+              </p>
+            </div>
           ) : (
-            <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4">
               {activeSeason.episodes.map((ep) => {
                 const isLastStopped = stoppedEpisodeInfo?.episode.id === ep.id;
                 const sharedEpProgress = !isLastStopped
@@ -398,24 +406,28 @@ export const DetailPage: React.FC<DetailPageProps> = ({
                         openThisEpisode();
                       }
                     }}
-                    className="group text-left flex gap-4 p-3 rounded-xl bg-[#0D1210] border border-white/[0.06] hover:border-emerald-500/40 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                    className={`group text-left flex gap-3 sm:gap-4 p-3 sm:p-3.5 rounded-[16px] border transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${
+                      isLastStopped
+                        ? 'bg-[#121A16] border-[#22C55E]/40 shadow-[0_12px_28px_-14px_rgba(34,197,94,0.25)]'
+                        : 'bg-[#121A16] border-white/[0.08] hover:border-[#22C55E]/45 hover:bg-[#16201B]'
+                    }`}
                   >
-                    <div className="relative w-32 sm:w-40 aspect-video rounded-lg overflow-hidden bg-[#070A08] shrink-0">
+                    <div className="relative w-28 sm:w-40 aspect-video rounded-[12px] overflow-hidden bg-[#0A0F0D] border border-white/[0.06] shrink-0">
                       <MediaImage
                         src={ep.thumbnail || seriesDetail.banner || seriesDetail.poster}
                         alt={ep.title}
                         fallbackType="series"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                       />
-                      <div className="absolute inset-0 bg-black/35 flex items-center justify-center opacity-80 group-hover:opacity-100">
-                        <span className="h-9 w-9 rounded-full bg-emerald-500/90 text-[#04120B] flex items-center justify-center">
+                      <div className="absolute inset-0 bg-black/35 flex items-center justify-center opacity-85 group-hover:opacity-100 transition-opacity">
+                        <span className="h-9 w-9 rounded-full bg-[#22C55E]/95 text-[#04120B] flex items-center justify-center shadow-lg">
                           <Play className="h-4 w-4 fill-current ml-0.5" />
                         </span>
                       </div>
                       {progressPct > 0 && (
-                        <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/20">
+                        <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-black/55">
                           <div
-                            className="h-full bg-emerald-400"
+                            className="h-full bg-gradient-to-r from-[#22C55E] to-[#4ADE80]"
                             style={{width: `${Math.min(100, progressPct)}%`}}
                           />
                         </div>
@@ -423,7 +435,7 @@ export const DetailPage: React.FC<DetailPageProps> = ({
                     </div>
 
                     <div className="flex-1 min-w-0 py-0.5">
-                      <div className="flex items-center justify-between gap-2 text-xs text-emerald-400 font-mono tabular-nums">
+                      <div className="flex items-center justify-between gap-2 text-xs text-[#4ADE80] font-mono tabular-nums">
                         <span>
                           T{String(ep.seasonNumber).padStart(2, '0')} · E{String(ep.episodeNumber).padStart(2, '0')}
                         </span>
@@ -442,21 +454,21 @@ export const DetailPage: React.FC<DetailPageProps> = ({
                                   : 'Abrir episódio onde parei de assistir'
                               }
                               aria-label="Abrir episódio onde parei de assistir"
-                              className="inline-flex items-center justify-center h-6 w-6 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/30 hover:text-emerald-200 transition-colors cursor-pointer"
+                              className="inline-flex items-center justify-center h-7 w-7 rounded-lg bg-[#22C55E]/15 border border-[#22C55E]/40 text-[#4ADE80] hover:bg-[#22C55E]/30 hover:text-[#86EFAC] transition-colors cursor-pointer"
                             >
                               <Eye className="h-3.5 w-3.5" />
                             </button>
                           )}
                           {ep.duration && (
-                            <span className="text-[#8C9B93]">{ep.duration}</span>
+                            <span className="text-[#A7B3AB]">{ep.duration}</span>
                           )}
                         </div>
                       </div>
-                      <h3 className="mt-1 text-sm sm:text-base font-semibold text-[#F3F6F4] group-hover:text-emerald-300 transition-colors line-clamp-1">
+                      <h3 className="mt-1 text-sm sm:text-base font-semibold text-[#F5F7F5] group-hover:text-[#4ADE80] transition-colors line-clamp-1">
                         {ep.title}
                       </h3>
                       {ep.description && (
-                        <p className="mt-1 text-xs text-[#9CA8A2] line-clamp-2 leading-relaxed">
+                        <p className="mt-1 text-xs text-[#A7B3AB] line-clamp-2 leading-relaxed">
                           {ep.description}
                         </p>
                       )}
@@ -476,7 +488,7 @@ export const DetailPage: React.FC<DetailPageProps> = ({
             {related.map((rel) => (
               <div
                 key={`rel-${rel.type}-${rel.id}`}
-                className="w-[146px] sm:w-[172px] md:w-[190px] shrink-0 snap-start"
+                className="w-[148px] sm:w-[174px] md:w-[192px] shrink-0 snap-start"
               >
                 <MediaCard item={rel} onSelect={onSelectRelated} />
               </div>

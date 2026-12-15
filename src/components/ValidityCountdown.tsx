@@ -105,16 +105,16 @@ export const ValidityCountdown: React.FC<ValidityCountdownProps> = ({
     : isExpiringSoon
       ? 'text-amber-300'
       : remainingMs === null
-        ? 'text-[#8C9B93]'
-        : 'text-[#E2EAE5]';
+        ? 'text-[#A7B3AB]'
+        : 'text-[#F5F7F5]';
 
   const iconClass = isExpired
     ? 'text-red-400'
     : isExpiringSoon
       ? 'text-amber-400'
       : remainingMs === null
-        ? 'text-[#75847C]'
-        : 'text-emerald-400';
+        ? 'text-[#8C9B93]'
+        : 'text-[#4ADE80]';
 
   if (variant === 'detailed') {
     return (
@@ -138,7 +138,7 @@ export const ValidityCountdown: React.FC<ValidityCountdownProps> = ({
         <button
           type="button"
           onClick={onClick}
-          className={`inline-flex items-center gap-1.5 cursor-pointer ${toneTextClass}`}
+          className={`inline-flex items-center gap-1.5 cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${toneTextClass}`}
           title="Ver validade da lista IPTV"
         >
           {Content}
@@ -156,7 +156,7 @@ export const ValidityCountdown: React.FC<ValidityCountdownProps> = ({
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center gap-2 min-h-[40px] px-3 py-1.5 rounded-lg border border-white/[0.08] bg-[#0D1210] hover:border-emerald-500/40 text-xs font-mono tabular-nums transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${toneTextClass}`}
+      className={`inline-flex items-center gap-2 min-h-[40px] px-3.5 py-1.5 rounded-[14px] border border-white/[0.08] bg-[#121A16] hover:border-[#22C55E]/45 text-xs font-mono tabular-nums transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${toneTextClass}`}
       title="Tempo restante da lista IPTV"
     >
       <Clock className={`h-3.5 w-3.5 shrink-0 ${iconClass}`} />

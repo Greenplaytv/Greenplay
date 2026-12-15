@@ -61,22 +61,26 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   if (allErrored) {
     return (
-      <div className="max-w-lg mx-auto px-4 py-24 text-center">
-        <AlertCircle className="h-10 w-10 text-red-400 mx-auto mb-3" />
-        <h2 className="font-display text-xl font-semibold text-white">
-          Não foi possível carregar o catálogo inicial
-        </h2>
-        <p className="mt-2 text-sm text-[#9CA8A2]">
-          {sectionErrors.movie || sectionErrors.series || sectionErrors.live}
-        </p>
-        <button
-          type="button"
-          onClick={onRetryAll}
-          className="mt-6 min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#04120B] font-semibold text-sm cursor-pointer"
-        >
-          <RotateCcw className="h-4 w-4" />
-          <span>Tentar novamente</span>
-        </button>
+      <div className="max-w-lg mx-auto px-4 py-20 text-center animate-cineva-in">
+        <div className="rounded-[24px] border border-white/[0.08] bg-[#0A0F0D] p-8 shadow-2xl">
+          <div className="mx-auto mb-4 h-12 w-12 rounded-2xl border border-red-500/30 bg-red-500/10 flex items-center justify-center">
+            <AlertCircle className="h-6 w-6 text-red-400" />
+          </div>
+          <h2 className="font-display text-xl font-semibold text-[#F5F7F5]">
+            Não foi possível carregar o catálogo inicial
+          </h2>
+          <p className="mt-2 text-sm text-[#A7B3AB] leading-relaxed">
+            {sectionErrors.movie || sectionErrors.series || sectionErrors.live}
+          </p>
+          <button
+            type="button"
+            onClick={onRetryAll}
+            className="mt-6 min-h-[46px] inline-flex items-center gap-2 px-6 py-2.5 rounded-[14px] bg-[#22C55E] hover:bg-[#4ADE80] text-[#04120B] font-semibold text-sm transition-colors duration-200 cursor-pointer"
+          >
+            <RotateCcw className="h-4 w-4" />
+            <span>Tentar novamente</span>
+          </button>
+        </div>
       </div>
     );
   }
@@ -95,7 +99,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   ];
 
   return (
-    <div className="pb-16">
+    <div className="pb-16 animate-cineva-fade">
       {catalog.featured ? (
         <HeroBanner
           item={catalog.featured}
@@ -121,7 +125,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               return (
                 <div
                   key={entry.key}
-                  className="w-[210px] sm:w-[250px] shrink-0 snap-start"
+                  className="w-[216px] sm:w-[256px] shrink-0 snap-start"
                 >
                   <MediaCard
                     aspect="landscape"
@@ -152,7 +156,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             {featuredList.map((item) => (
               <div
                 key={`feat-${item.type}-${item.id}`}
-                className="w-[146px] sm:w-[172px] md:w-[190px] shrink-0 snap-start"
+                className="w-[148px] sm:w-[174px] md:w-[192px] shrink-0 snap-start"
               >
                 <MediaCard item={item} onSelect={onOpenDetail} />
               </div>
@@ -164,14 +168,14 @@ export const HomePage: React.FC<HomePageProps> = ({
         {sectionLoading.movie && catalog.popularMovies.length === 0 ? (
           <RowSkeleton />
         ) : sectionErrors.movie && catalog.popularMovies.length === 0 ? (
-          <section className="rounded-xl border border-white/[0.08] bg-[#0D1210] p-4 flex items-center justify-between gap-4">
-            <p className="text-sm text-[#9CA8A2]">
+          <section className="rounded-[16px] border border-white/[0.08] bg-[#121A16] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <p className="text-sm text-[#A7B3AB]">
               Não foi possível carregar filmes: {sectionErrors.movie}
             </p>
             <button
               type="button"
               onClick={() => onRetrySection('movie')}
-              className="min-h-[38px] px-4 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-xs font-semibold shrink-0 cursor-pointer"
+              className="min-h-[42px] px-4 rounded-[14px] bg-[#22C55E]/15 hover:bg-[#22C55E]/25 text-[#4ADE80] text-xs font-semibold shrink-0 transition-colors cursor-pointer"
             >
               Tentar novamente
             </button>
@@ -186,7 +190,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               {catalog.popularMovies.map((item) => (
                 <div
                   key={`mov-${item.id}`}
-                  className="w-[146px] sm:w-[172px] md:w-[190px] shrink-0 snap-start"
+                  className="w-[148px] sm:w-[174px] md:w-[192px] shrink-0 snap-start"
                 >
                   <MediaCard item={item} onSelect={onOpenDetail} />
                 </div>
@@ -199,14 +203,14 @@ export const HomePage: React.FC<HomePageProps> = ({
         {sectionLoading.series && catalog.popularSeries.length === 0 ? (
           <RowSkeleton />
         ) : sectionErrors.series && catalog.popularSeries.length === 0 ? (
-          <section className="rounded-xl border border-white/[0.08] bg-[#0D1210] p-4 flex items-center justify-between gap-4">
-            <p className="text-sm text-[#9CA8A2]">
+          <section className="rounded-[16px] border border-white/[0.08] bg-[#121A16] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <p className="text-sm text-[#A7B3AB]">
               Não foi possível carregar séries: {sectionErrors.series}
             </p>
             <button
               type="button"
               onClick={() => onRetrySection('series')}
-              className="min-h-[38px] px-4 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-xs font-semibold shrink-0 cursor-pointer"
+              className="min-h-[42px] px-4 rounded-[14px] bg-[#22C55E]/15 hover:bg-[#22C55E]/25 text-[#4ADE80] text-xs font-semibold shrink-0 transition-colors cursor-pointer"
             >
               Tentar novamente
             </button>
@@ -221,7 +225,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               {catalog.popularSeries.map((item) => (
                 <div
                   key={`ser-${item.id}`}
-                  className="w-[146px] sm:w-[172px] md:w-[190px] shrink-0 snap-start"
+                  className="w-[148px] sm:w-[174px] md:w-[192px] shrink-0 snap-start"
                 >
                   <MediaCard item={item} onSelect={onOpenDetail} />
                 </div>
@@ -236,7 +240,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             {catalog.recentlyAdded.map((item) => (
               <div
                 key={`rec-${item.type}-${item.id}`}
-                className="w-[146px] sm:w-[172px] md:w-[190px] shrink-0 snap-start"
+                className="w-[148px] sm:w-[174px] md:w-[192px] shrink-0 snap-start"
               >
                 <MediaCard item={item} onSelect={onOpenDetail} />
               </div>
@@ -254,7 +258,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             {favorites.slice(0, 14).map((item) => (
               <div
                 key={`fav-${item.type}-${item.id}`}
-                className="w-[146px] sm:w-[172px] md:w-[190px] shrink-0 snap-start"
+                className="w-[148px] sm:w-[174px] md:w-[192px] shrink-0 snap-start"
               >
                 <MediaCard
                   item={item}
@@ -273,14 +277,14 @@ export const HomePage: React.FC<HomePageProps> = ({
         {sectionLoading.live && catalog.liveChannels.length === 0 ? (
           <RowSkeleton />
         ) : sectionErrors.live && catalog.liveChannels.length === 0 ? (
-          <section className="rounded-xl border border-white/[0.08] bg-[#0D1210] p-4 flex items-center justify-between gap-4">
-            <p className="text-sm text-[#9CA8A2]">
+          <section className="rounded-[16px] border border-white/[0.08] bg-[#121A16] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <p className="text-sm text-[#A7B3AB]">
               Não foi possível carregar canais ao vivo: {sectionErrors.live}
             </p>
             <button
               type="button"
               onClick={() => onRetrySection('live')}
-              className="min-h-[38px] px-4 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-xs font-semibold shrink-0 cursor-pointer"
+              className="min-h-[42px] px-4 rounded-[14px] bg-[#22C55E]/15 hover:bg-[#22C55E]/25 text-[#4ADE80] text-xs font-semibold shrink-0 transition-colors cursor-pointer"
             >
               Tentar novamente
             </button>
@@ -295,7 +299,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               {catalog.liveChannels.map((ch) => (
                 <div
                   key={`live-${ch.id}`}
-                  className="w-[190px] sm:w-[230px] shrink-0 snap-start"
+                  className="w-[196px] sm:w-[236px] shrink-0 snap-start"
                 >
                   <MediaCard
                     aspect="landscape"
@@ -312,16 +316,16 @@ export const HomePage: React.FC<HomePageProps> = ({
         {/* Categorias */}
         {allCategories.length > 0 && (
           <section>
-            <h2 className="font-display text-lg sm:text-xl font-semibold tracking-tight text-[#F3F6F4] mb-4">
+            <h2 className="font-display text-lg sm:text-xl font-semibold tracking-tight text-[#F5F7F5] mb-4">
               Categorias
             </h2>
-            <div className="flex flex-wrap gap-2.5">
+            <div className="flex flex-wrap gap-3">
               {allCategories.map((cat) => (
                 <button
                   key={`${cat.type}-${cat.id}`}
                   type="button"
                   onClick={() => onNavigateCatalog(cat.type, cat.id)}
-                  className="min-h-[44px] px-4 py-2 rounded-xl border border-white/[0.08] bg-[#0D1210] hover:border-emerald-500/45 hover:bg-[#121A16] text-sm font-medium text-[#D1DBD5] hover:text-emerald-300 transition-colors cursor-pointer"
+                  className="min-h-[44px] px-4 py-2.5 rounded-[14px] border border-white/[0.08] bg-[#121A16] hover:border-[#22C55E]/50 hover:bg-[#17221D] text-sm font-medium text-[#D5DFD9] hover:text-[#4ADE80] transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
                 >
                   {cat.name}
                 </button>

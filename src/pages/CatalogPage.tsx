@@ -114,16 +114,16 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   const Icon = mediaType === 'movie' ? Film : Tv;
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-8 pb-16">
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-8 pb-16 animate-cineva-fade">
       {/* Page Header & Filters */}
       <div className="flex flex-col gap-5 mb-8">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F3F6F4]">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F5F7F5]">
               {title}
             </h1>
             {data && (
-              <p className="mt-1 text-xs sm:text-sm text-[#8C9B93] tabular-nums">
+              <p className="mt-1 text-xs sm:text-sm text-[#A7B3AB] tabular-nums">
                 {data.total} {data.total === 1 ? 'título disponível' : 'títulos disponíveis'}
               </p>
             )}
@@ -131,157 +131,167 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
         </div>
 
         {/* Filter Toolbar */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          <div className="relative lg:col-span-2">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#75847C]" />
-            <input
-              type="search"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder={`Buscar ${mediaType === 'movie' ? 'filmes' : 'séries'} por título...`}
-              className="w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-[#0D1210] border border-white/10 focus:border-emerald-500 focus:outline-none text-sm text-[#F3F6F4] placeholder:text-[#5F6D66]"
-            />
-          </div>
-
-          <select
-            aria-label="Filtrar por categoria"
-            value={categoryId}
-            onChange={(e) => {
-              setCategoryId(e.target.value);
-              setPage(1);
-            }}
-            className="min-h-[44px] px-3.5 rounded-xl bg-[#0D1210] border border-white/10 focus:border-emerald-500 focus:outline-none text-sm text-[#E2EAE5]"
-          >
-            <option value="all">Todas as categorias</option>
-            {data?.categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Filtrar por gênero"
-            value={genre}
-            onChange={(e) => {
-              setGenre(e.target.value);
-              setPage(1);
-            }}
-            className="min-h-[44px] px-3.5 rounded-xl bg-[#0D1210] border border-white/10 focus:border-emerald-500 focus:outline-none text-sm text-[#E2EAE5]"
-          >
-            <option value="all">Todos os gêneros</option>
-            {data?.genres.map((g) => (
-              <option key={g} value={g}>
-                {g}
-              </option>
-            ))}
-          </select>
-
-          <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-1">
-            {data && data.years.length > 0 && (
-              <select
-                aria-label="Filtrar por ano"
-                value={year}
-                onChange={(e) => {
-                  setYear(e.target.value);
-                  setPage(1);
-                }}
-                className="min-h-[44px] px-3 rounded-xl bg-[#0D1210] border border-white/10 focus:border-emerald-500 focus:outline-none text-sm text-[#E2EAE5] lg:hidden"
-              >
-                <option value="all">Ano</option>
-                {data.years.map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
-            )}
+        <div className="rounded-[20px] border border-white/[0.08] bg-[#0A0F0D] p-3.5 sm:p-4 space-y-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div className="relative lg:col-span-2 group">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-[#A7B3AB] group-focus-within:text-[#4ADE80] transition-colors pointer-events-none" />
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder={`Buscar ${mediaType === 'movie' ? 'filmes' : 'séries'} por título...`}
+                className="w-full min-h-[46px] pl-11 pr-4 rounded-[14px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-sm text-[#F5F7F5] placeholder:text-[#7F8E86] transition-all duration-150"
+              />
+            </div>
 
             <select
-              aria-label="Ordenar catálogo"
-              value={sort}
+              aria-label="Filtrar por categoria"
+              value={categoryId}
               onChange={(e) => {
-                setSort(e.target.value);
+                setCategoryId(e.target.value);
                 setPage(1);
               }}
-              className="min-h-[44px] px-3.5 rounded-xl bg-[#0D1210] border border-white/10 focus:border-emerald-500 focus:outline-none text-sm text-[#E2EAE5]"
+              className="min-h-[46px] px-3.5 rounded-[14px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-sm text-[#F5F7F5] transition-all duration-150 cursor-pointer"
             >
-              <option value="default">Ordenação padrão</option>
-              <option value="recent">Mais recentes</option>
-              <option value="title_asc">Título (A–Z)</option>
-              <option value="title_desc">Título (Z–A)</option>
-              <option value="year_desc">Ano (mais novos)</option>
+              <option value="all">Todas as categorias</option>
+              {data?.categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
             </select>
-          </div>
-        </div>
 
-        {/* Desktop Year Filter Row when years exist */}
-        {data && data.years.length > 0 && (
-          <div className="hidden lg:flex items-center gap-2 overflow-x-auto no-scrollbar">
-            <span className="text-xs text-[#8C9B93] mr-1 shrink-0">Ano:</span>
-            <button
-              type="button"
-              onClick={() => {
-                setYear('all');
+            <select
+              aria-label="Filtrar por gênero"
+              value={genre}
+              onChange={(e) => {
+                setGenre(e.target.value);
                 setPage(1);
               }}
-              className={`min-h-[34px] px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer shrink-0 ${
-                year === 'all'
-                  ? 'bg-emerald-500 text-[#04120B] font-semibold'
-                  : 'bg-[#0D1210] text-[#9CA8A2] hover:text-white border border-white/[0.06]'
-              }`}
+              className="min-h-[46px] px-3.5 rounded-[14px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-sm text-[#F5F7F5] transition-all duration-150 cursor-pointer"
             >
-              Todos
-            </button>
-            {data.years.slice(0, 14).map((y) => (
-              <button
-                key={y}
-                type="button"
-                onClick={() => {
-                  setYear(y);
+              <option value="all">Todos os gêneros</option>
+              {data?.genres.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+
+            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-1">
+              {data && data.years.length > 0 && (
+                <select
+                  aria-label="Filtrar por ano"
+                  value={year}
+                  onChange={(e) => {
+                    setYear(e.target.value);
+                    setPage(1);
+                  }}
+                  className="min-h-[46px] px-3 rounded-[14px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-sm text-[#F5F7F5] lg:hidden cursor-pointer"
+                >
+                  <option value="all">Ano</option>
+                  {data.years.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <select
+                aria-label="Ordenar catálogo"
+                value={sort}
+                onChange={(e) => {
+                  setSort(e.target.value);
                   setPage(1);
                 }}
-                className={`min-h-[34px] px-3 rounded-lg text-xs font-mono tabular-nums transition-colors cursor-pointer shrink-0 ${
-                  year === y
-                    ? 'bg-emerald-500 text-[#04120B] font-semibold'
-                    : 'bg-[#0D1210] text-[#9CA8A2] hover:text-white border border-white/[0.06]'
+                className="min-h-[46px] px-3.5 rounded-[14px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-sm text-[#F5F7F5] transition-all duration-150 cursor-pointer"
+              >
+                <option value="default">Ordenação padrão</option>
+                <option value="recent">Mais recentes</option>
+                <option value="title_asc">Título (A–Z)</option>
+                <option value="title_desc">Título (Z–A)</option>
+                <option value="year_desc">Ano (mais novos)</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Desktop Year Filter Row when years exist */}
+          {data && data.years.length > 0 && (
+            <div className="hidden lg:flex items-center gap-2 overflow-x-auto no-scrollbar pt-1 border-t border-white/[0.06]">
+              <span className="text-xs font-medium text-[#A7B3AB] mr-1 shrink-0">Ano:</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setYear('all');
+                  setPage(1);
+                }}
+                className={`min-h-[36px] px-3.5 rounded-[12px] text-xs font-medium transition-all duration-150 cursor-pointer shrink-0 ${
+                  year === 'all'
+                    ? 'bg-[#22C55E] text-[#04120B] font-semibold'
+                    : 'bg-[#121A16] text-[#A7B3AB] hover:text-[#F5F7F5] border border-white/[0.08]'
                 }`}
               >
-                {y}
+                Todos
               </button>
-            ))}
-          </div>
-        )}
+              {data.years.slice(0, 14).map((y) => (
+                <button
+                  key={y}
+                  type="button"
+                  onClick={() => {
+                    setYear(y);
+                    setPage(1);
+                  }}
+                  className={`min-h-[36px] px-3.5 rounded-[12px] text-xs font-mono tabular-nums transition-all duration-150 cursor-pointer shrink-0 ${
+                    year === y
+                      ? 'bg-[#22C55E] text-[#04120B] font-semibold'
+                      : 'bg-[#121A16] text-[#A7B3AB] hover:text-[#F5F7F5] border border-white/[0.08]'
+                  }`}
+                >
+                  {y}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Content Grid */}
       {loading ? (
         <GridSkeleton count={18} />
       ) : error && items.length === 0 ? (
-        <div className="py-20 text-center max-w-md mx-auto">
-          <AlertCircle className="h-10 w-10 text-red-400 mx-auto mb-3" />
-          <h2 className="font-display text-lg font-semibold text-white">
-            Erro ao carregar {title.toLowerCase()}
-          </h2>
-          <p className="mt-2 text-sm text-[#9CA8A2]">{error}</p>
-          <button
-            type="button"
-            onClick={() => setReloadTick((t) => t + 1)}
-            className="mt-5 min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#04120B] font-semibold text-sm cursor-pointer"
-          >
-            <RotateCcw className="h-4 w-4" />
-            <span>Tentar novamente</span>
-          </button>
+        <div className="py-16 text-center max-w-md mx-auto">
+          <div className="rounded-[24px] border border-white/[0.08] bg-[#0A0F0D] p-8 shadow-2xl">
+            <div className="mx-auto mb-4 h-12 w-12 rounded-2xl border border-red-500/30 bg-red-500/10 flex items-center justify-center">
+              <AlertCircle className="h-6 w-6 text-red-400" />
+            </div>
+            <h2 className="font-display text-lg font-semibold text-[#F5F7F5]">
+              Erro ao carregar {title.toLowerCase()}
+            </h2>
+            <p className="mt-2 text-sm text-[#A7B3AB] leading-relaxed">{error}</p>
+            <button
+              type="button"
+              onClick={() => setReloadTick((t) => t + 1)}
+              className="mt-6 min-h-[46px] inline-flex items-center gap-2 px-6 py-2.5 rounded-[14px] bg-[#22C55E] hover:bg-[#4ADE80] text-[#04120B] font-semibold text-sm transition-colors duration-200 cursor-pointer"
+            >
+              <RotateCcw className="h-4 w-4" />
+              <span>Tentar novamente</span>
+            </button>
+          </div>
         </div>
       ) : items.length === 0 ? (
-        <div className="py-20 text-center max-w-md mx-auto">
-          <Icon className="h-10 w-10 text-emerald-500/40 mx-auto mb-3" />
-          <h2 className="font-display text-lg font-semibold text-white">
-            Nenhum título encontrado
-          </h2>
-          <p className="mt-2 text-sm text-[#9CA8A2]">
-            Tente ajustar sua busca ou remover alguns filtros ativos.
-          </p>
+        <div className="py-16 text-center max-w-md mx-auto">
+          <div className="rounded-[24px] border border-white/[0.08] bg-[#0A0F0D] p-8">
+            <div className="mx-auto mb-4 h-12 w-12 rounded-2xl border border-[#22C55E]/25 bg-[#22C55E]/10 flex items-center justify-center">
+              <Icon className="h-6 w-6 text-[#4ADE80]" />
+            </div>
+            <h2 className="font-display text-lg font-semibold text-[#F5F7F5]">
+              Nenhum título encontrado
+            </h2>
+            <p className="mt-2 text-sm text-[#A7B3AB] leading-relaxed">
+              Tente ajustar sua busca ou remover alguns filtros ativos.
+            </p>
+          </div>
         </div>
       ) : (
         <>
@@ -296,12 +306,12 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
           </div>
 
           {error && items.length > 0 && (
-            <div className="mt-8 flex flex-col items-center gap-2 text-center">
+            <div className="mt-8 flex flex-col items-center gap-2.5 text-center">
               <p className="text-sm text-red-300">{error}</p>
               <button
                 type="button"
                 onClick={() => setReloadTick((t) => t + 1)}
-                className="min-h-[40px] inline-flex items-center gap-2 px-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-xs font-semibold cursor-pointer"
+                className="min-h-[42px] inline-flex items-center gap-2 px-5 rounded-[14px] bg-[#22C55E]/15 hover:bg-[#22C55E]/25 text-[#4ADE80] text-xs font-semibold transition-colors cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>Tentar carregar mais novamente</span>
@@ -310,16 +320,16 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
           )}
 
           {!error && (data?.hasMore || (data && data.page < data.totalPages)) && (
-            <div className="mt-10 flex flex-col items-center gap-2">
+            <div className="mt-10 flex flex-col items-center gap-2.5">
               <button
                 type="button"
                 disabled={loadingMore}
                 onClick={() => setPage((p) => p + 1)}
-                className="min-h-[46px] px-7 py-2.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                className="min-h-[48px] px-7 py-2.5 rounded-[16px] border border-[#22C55E]/40 bg-[#121A16] hover:bg-[#22C55E]/15 hover:border-[#4ADE80] text-[#4ADE80] text-sm font-semibold transition-all duration-200 cursor-pointer disabled:opacity-50"
               >
                 {loadingMore ? 'Carregando...' : 'Carregar mais títulos'}
               </button>
-              <span className="text-xs text-[#75847C] tabular-nums">
+              <span className="text-xs text-[#A7B3AB] tabular-nums">
                 {data.hasMore && data.page >= data.totalPages
                   ? `Página ${data.page} · Mais categorias disponíveis`
                   : `Página ${data.page} de ${data.totalPages}`}

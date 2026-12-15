@@ -25,16 +25,16 @@ export const MediaImage: React.FC<MediaImageProps> = ({
   if (!src || failed) {
     return (
       <div
-        className={`flex flex-col items-center justify-center bg-gradient-to-br from-[#0F1814] via-[#0B100E] to-[#070A08] text-[#6E7D75] p-4 text-center select-none ${className}`}
+        className={`flex flex-col items-center justify-center bg-gradient-to-br from-[#121A16] via-[#0A0F0D] to-[#050807] text-[#A7B3AB] p-4 text-center select-none ${className}`}
         role="img"
         aria-label={alt}
       >
         {fallbackType === 'live' ? (
-          <Tv className="h-7 w-7 text-emerald-500/45 mb-2 shrink-0" />
+          <Tv className="h-7 w-7 text-[#4ADE80]/55 mb-2 shrink-0" />
         ) : (
-          <Film className="h-7 w-7 text-emerald-500/45 mb-2 shrink-0" />
+          <Film className="h-7 w-7 text-[#4ADE80]/55 mb-2 shrink-0" />
         )}
-        <span className="text-xs font-medium text-[#9CA8A2] line-clamp-2 max-w-[16ch]">
+        <span className="text-xs font-medium text-[#C3CEC8] line-clamp-2 max-w-[16ch] leading-snug">
           {alt}
         </span>
       </div>

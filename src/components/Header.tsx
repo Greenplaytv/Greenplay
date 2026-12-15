@@ -48,31 +48,36 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <>
       {/* Desktop & Mobile Top Navigation */}
-      <header className="sticky top-0 z-40 w-full bg-[#060807]/85 backdrop-blur-md border-b border-white/[0.06]">
+      <header className="sticky top-0 z-40 w-full bg-[#050807]/85 backdrop-blur-xl border-b border-white/[0.08]">
         {/* Desktop Top Bar (3-zone contract) */}
-        <div className="hidden md:flex items-center justify-between gap-8 max-w-[1440px] mx-auto h-16 px-6 lg:px-10">
+        <div className="hidden md:flex items-center justify-between gap-3 lg:gap-6 xl:gap-8 max-w-[1440px] mx-auto h-16 px-4 lg:px-8 xl:px-10">
           {/* Zone 1: Brand Wordmark */}
-          <BrandLogo onClick={() => onNavigate('home')} />
+          <div className="shrink-0">
+            <BrandLogo onClick={() => onNavigate('home')} />
+          </div>
 
           {/* Zone 2: Primary Navigation Links */}
-          <nav className="flex items-center gap-7" aria-label="Navegação principal">
+          <nav className="flex items-center gap-3.5 lg:gap-5 xl:gap-7 min-w-0" aria-label="Navegação principal">
             {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
               const isActive = activeRoute === item.route;
               return (
                 <button
                   key={item.route}
                   type="button"
                   onClick={() => onNavigate(item.route)}
-                  className={`relative py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded ${
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`relative inline-flex items-center gap-1.5 lg:gap-2 py-2.5 text-xs lg:text-sm font-medium transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] rounded-lg ${
                     isActive
-                      ? 'text-[#F3F6F4]'
-                      : 'text-[#9CA8A2] hover:text-[#F3F6F4]'
+                      ? 'text-[#4ADE80]'
+                      : 'text-[#A7B3AB] hover:text-[#F5F7F5]'
                   }`}
                 >
-                  {item.label}
+                  <Icon className="h-4 w-4 lg:h-[18px] lg:w-[18px] shrink-0" />
+                  <span>{item.label}</span>
                   {isActive && (
                     <span
-                      className="absolute left-0 right-0 -bottom-[1px] h-[2px] bg-emerald-400 rounded-full"
+                      className="absolute left-0 right-0 -bottom-[1px] h-[2px] bg-[#22C55E] rounded-full shadow-[0_0_10px_rgba(34,197,94,0.6)]"
                       aria-hidden="true"
                     />
                   )}
@@ -82,18 +87,19 @@ export const Header: React.FC<HeaderProps> = ({
           </nav>
 
           {/* Zone 3: Search, Install & Account Action */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 lg:gap-3 shrink-0">
             <button
               type="button"
               onClick={() => onNavigate('search')}
-              className={`inline-flex items-center gap-2 min-h-[40px] px-3 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+              aria-current={activeRoute === 'search' ? 'page' : undefined}
+              className={`inline-flex items-center gap-2 min-h-[40px] px-2.5 lg:px-3.5 py-2 rounded-[14px] border text-sm font-medium transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${
                 activeRoute === 'search'
-                  ? 'bg-white/10 text-emerald-300'
-                  : 'text-[#C3CEC8] hover:text-white hover:bg-white/[0.06]'
+                  ? 'border-[#22C55E]/40 bg-[#121A16] text-[#4ADE80]'
+                  : 'border-white/[0.08] bg-[#0A0F0D]/80 text-[#C9D3CD] hover:text-[#F5F7F5] hover:bg-[#121A16] hover:border-white/[0.16]'
               }`}
               aria-label="Buscar catálogo"
             >
-              <Search className="h-4 w-4 shrink-0" />
+              <Search className="h-[18px] w-[18px] shrink-0" />
               <span className="hidden lg:inline">Buscar</span>
             </button>
 
@@ -112,10 +118,10 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onOpenAccount}
-              className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold tracking-wide transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              className="inline-flex items-center gap-2 min-h-[40px] px-3 lg:px-4 py-2 rounded-[14px] bg-[#22C55E] hover:bg-[#4ADE80] active:scale-[0.98] text-[#04120B] text-xs font-semibold tracking-wide shadow-[0_8px_20px_-8px_rgba(34,197,94,0.5)] transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
             >
-              <User className="h-3.5 w-3.5 shrink-0" />
-              <span className="max-w-[120px] truncate">
+              <User className="h-[18px] w-[18px] shrink-0" />
+              <span className="max-w-[92px] lg:max-w-[128px] truncate">
                 {session.mode === 'demo' ? 'Conectar IPTV' : session.accountLabel}
               </span>
             </button>
@@ -130,28 +136,30 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('search')}
-              className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
-                activeRoute === 'search' ? 'text-emerald-400' : 'text-[#C3CEC8]'
+              className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
+                activeRoute === 'search'
+                  ? 'text-[#4ADE80] bg-[#121A16]'
+                  : 'text-[#C9D3CD] hover:text-[#F5F7F5]'
               }`}
               aria-label="Buscar"
             >
-              <Search className="h-5 w-5" />
+              <Search className="h-[18px] w-[18px]" />
             </button>
             <button
               type="button"
               onClick={onOpenAccount}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-emerald-400 cursor-pointer"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#4ADE80] hover:bg-[#121A16] transition-colors cursor-pointer"
               aria-label="Conta e conexão IPTV"
             >
-              <User className="h-5 w-5" />
+              <User className="h-[18px] w-[18px]" />
             </button>
           </div>
         </div>
 
         {/* Mobile Compact Validity Countdown Strip when IPTV list is connected */}
         {session.mode !== 'demo' && (
-          <div className="flex md:hidden items-center justify-between gap-3 px-4 py-1.5 bg-[#090D0B] border-t border-white/[0.04] text-[11px]">
-            <span className="text-[#8C9B93] truncate">
+          <div className="flex md:hidden items-center justify-between gap-3 px-4 py-1.5 bg-[#0A0F0D] border-t border-white/[0.06] text-[11px]">
+            <span className="text-[#A7B3AB] truncate">
               {session.isTrial ? 'Teste IPTV' : session.accountLabel}
             </span>
             <ValidityCountdown
@@ -167,10 +175,10 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Mobile Bottom Thumb-Zone Navigation (60px + safe area) */}
       <nav
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#060807]/95 backdrop-blur-md border-t border-white/[0.08] pb-safe"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0A0F0D]/95 backdrop-blur-xl border-t border-white/[0.08] pb-safe shadow-[0_-12px_32px_rgba(0,0,0,0.65)]"
         aria-label="Navegação móvel"
       >
-        <div className="grid grid-cols-5 h-[60px] items-center">
+        <div className="grid grid-cols-5 h-[62px] items-center">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeRoute === item.route;
@@ -179,12 +187,19 @@ export const Header: React.FC<HeaderProps> = ({
                 key={item.route}
                 type="button"
                 onClick={() => onNavigate(item.route)}
-                className={`min-h-[44px] flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
-                  isActive ? 'text-emerald-400' : 'text-[#88968E]'
+                aria-current={isActive ? 'page' : undefined}
+                className={`relative min-h-[46px] flex flex-col items-center justify-center gap-1 transition-colors duration-200 cursor-pointer ${
+                  isActive ? 'text-[#4ADE80]' : 'text-[#A7B3AB] hover:text-[#F5F7F5]'
                 }`}
               >
-                <Icon className="h-5 w-5 shrink-0" />
-                <span className="text-[10px] font-medium leading-none tracking-tight truncate max-w-[68px]">
+                {isActive && (
+                  <span
+                    className="absolute top-0 w-7 h-[2.5px] rounded-full bg-[#22C55E]"
+                    aria-hidden="true"
+                  />
+                )}
+                <Icon className="h-[18px] w-[18px] shrink-0" />
+                <span className="text-[11px] font-medium leading-none tracking-tight truncate max-w-[68px]">
                   {item.label}
                 </span>
               </button>

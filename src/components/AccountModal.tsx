@@ -24,18 +24,18 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#050807]/80 backdrop-blur-md p-0 sm:p-4 animate-cineva-fade"
       role="dialog"
       aria-modal="true"
       aria-labelledby="account-modal-title"
     >
-      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-white/10 bg-[#0D1210] p-6 shadow-2xl">
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-white/[0.06]">
+      <div className="w-full sm:max-w-md rounded-t-[24px] sm:rounded-[24px] border border-white/[0.08] bg-[#0A0F0D] p-6 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.9)] animate-cineva-in pb-safe">
+        <div className="flex items-start justify-between gap-4 pb-4 border-b border-white/[0.08]">
           <div>
-            <h2 id="account-modal-title" className="font-display text-lg font-semibold text-[#F3F6F4]">
+            <h2 id="account-modal-title" className="font-display text-lg font-semibold text-[#F5F7F5]">
               Conexão IPTV
             </h2>
-            <p className="text-xs text-[#9CA8A2] mt-0.5">
+            <p className="text-xs text-[#A7B3AB] mt-0.5">
               {session.mode === 'demo'
                 ? 'Modo demonstração ativo (sem lista real conectada)'
                 : session.mode === 'xtream'
@@ -46,7 +46,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] min-w-[44px] -mr-2 -mt-2 flex items-center justify-center rounded-lg text-[#9CA8A2] hover:text-white cursor-pointer"
+            className="min-h-[44px] min-w-[44px] -mr-2 -mt-2 flex items-center justify-center rounded-xl text-[#A7B3AB] hover:text-[#F5F7F5] hover:bg-white/[0.06] transition-colors cursor-pointer"
             aria-label="Fechar"
           >
             <X className="h-5 w-5" />
@@ -55,19 +55,19 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
         <div className="py-5 space-y-3.5 text-sm">
           <div className="flex items-center justify-between gap-4">
-            <span className="text-[#8C9B93]">Conta</span>
-            <span className="font-medium text-[#F3F6F4] truncate max-w-[220px]">
+            <span className="text-[#A7B3AB]">Conta</span>
+            <span className="font-medium text-[#F5F7F5] truncate max-w-[220px]">
               {session.accountLabel}
             </span>
           </div>
 
           {session.serverHost && (
             <div className="flex items-center justify-between gap-4">
-              <span className="text-[#8C9B93] inline-flex items-center gap-1.5">
+              <span className="text-[#A7B3AB] inline-flex items-center gap-1.5">
                 <Server className="h-3.5 w-3.5" />
                 Servidor
               </span>
-              <span className="font-mono text-xs text-[#D1DBD5] truncate max-w-[220px]">
+              <span className="font-mono text-xs text-[#E2EAE5] truncate max-w-[220px]">
                 {session.serverHost}
               </span>
             </div>
@@ -75,8 +75,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
           {session.status && (
             <div className="flex items-center justify-between gap-4">
-              <span className="text-[#8C9B93]">Status</span>
-              <span className="font-medium text-emerald-400">{session.status}</span>
+              <span className="text-[#A7B3AB]">Status</span>
+              <span className="font-semibold text-[#4ADE80]">{session.status}</span>
             </div>
           )}
 
@@ -84,13 +84,13 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             <>
               {planSummary && (
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-[#8C9B93]">Plano</span>
-                  <span className="font-medium text-[#E2EAE5]">{planSummary}</span>
+                  <span className="text-[#A7B3AB]">Plano</span>
+                  <span className="font-medium text-[#F5F7F5]">{planSummary}</span>
                 </div>
               )}
 
               <div className="flex items-center justify-between gap-4">
-                <span className="text-[#8C9B93]">Tempo restante</span>
+                <span className="text-[#A7B3AB]">Tempo restante</span>
                 <ValidityCountdown
                   expiresAtTimestamp={session.expiresAtTimestamp}
                   isTrial={session.isTrial}
@@ -99,8 +99,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               </div>
 
               <div className="flex items-center justify-between gap-4">
-                <span className="text-[#8C9B93]">Vencimento</span>
-                <span className="font-mono text-xs tabular-nums text-[#F3F6F4]">
+                <span className="text-[#A7B3AB]">Vencimento</span>
+                <span className="font-mono text-xs tabular-nums text-[#F5F7F5]">
                   {session.expiresAt || 'Validade não informada'}
                 </span>
               </div>
@@ -109,15 +109,15 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
           {session.maxConnections && (
             <div className="flex items-center justify-between gap-4">
-              <span className="text-[#8C9B93]">Conexões</span>
-              <span className="font-mono text-xs tabular-nums text-[#F3F6F4]">
+              <span className="text-[#A7B3AB]">Conexões</span>
+              <span className="font-mono text-xs tabular-nums text-[#F5F7F5]">
                 {session.activeConnections || '0'} / {session.maxConnections}
               </span>
             </div>
           )}
 
-          <div className="pt-2 flex items-start gap-2.5 text-xs text-[#8C9B93]">
-            <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+          <div className="mt-2 pt-3 border-t border-white/[0.06] flex items-start gap-2.5 text-xs text-[#A7B3AB] leading-relaxed">
+            <ShieldCheck className="h-4 w-4 text-[#4ADE80] shrink-0 mt-0.5" />
             <span>
               Sua conexão é mantida em sessão segura criptografada sem expor DNS, usuário ou senha no navegador.
             </span>
@@ -132,7 +132,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 onClose();
                 onConnectList();
               }}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#04120B] font-semibold text-sm transition-colors cursor-pointer"
+              className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-[16px] bg-gradient-to-r from-[#22C55E] to-[#16A34A] hover:from-[#4ADE80] hover:to-[#22C55E] text-[#04120B] font-semibold text-sm shadow-[0_10px_24px_-8px_rgba(34,197,94,0.45)] transition-all duration-200 cursor-pointer"
             >
               <Plug className="h-4 w-4" />
               <span>Conectar lista IPTV real</span>
@@ -144,7 +144,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 onClose();
                 onDisconnect();
               }}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 text-red-300 font-medium text-sm transition-colors cursor-pointer"
+              className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-[16px] border border-red-500/35 bg-red-500/12 hover:bg-red-500/20 text-red-200 font-semibold text-sm transition-colors duration-200 cursor-pointer"
             >
               <LogOut className="h-4 w-4" />
               <span>Desconectar lista</span>
