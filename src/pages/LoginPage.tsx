@@ -114,8 +114,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   };
 
   return (
-    <div className="relative min-h-screen w-full bg-[#050807] text-[#F5F7F5] overflow-hidden flex items-center">
-      {/* Full-bleed atmospheric backdrop on desktop & subtle ambient top glow on mobile */}
+    <div className="relative min-h-[100dvh] w-full bg-gradient-to-b from-[#07110C] via-[#050807] to-[#040706] text-[#F5F7F5] overflow-x-hidden flex items-center justify-center">
+      {/* Subtle atmospheric green glow & desktop backdrop */}
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
         <img
           src="/src/assets/images/hero_cinema_backdrop_1795629635479.jpg"
@@ -124,13 +124,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         />
         <div className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#050807]/75 via-[#050807]/82 to-[#050807]" />
         <div className="hidden lg:block absolute inset-0 bg-gradient-to-t from-[#050807] via-transparent to-[#050807]/75" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_75%_20%,rgba(34,197,94,0.08),transparent_48%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_14%,rgba(34,197,94,0.14),transparent_56%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_82%_84%,rgba(34,197,94,0.08),transparent_48%)]" />
       </div>
 
       {/* Unified Centered Split Layout */}
-      <div className="relative z-10 w-full max-w-[1320px] mx-auto px-4 py-8 sm:px-8 lg:px-12 lg:py-12 grid grid-cols-1 lg:grid-cols-12 items-center gap-8 lg:gap-12">
+      <div className="relative z-10 w-full max-w-[1320px] mx-auto px-4 py-4 sm:px-8 sm:py-6 lg:px-12 lg:py-8 grid grid-cols-1 lg:grid-cols-12 items-center gap-6 lg:gap-12">
         {/* Left Presentation Column (Desktop) */}
-        <div className="hidden lg:flex lg:col-span-6 xl:col-span-6 flex-col justify-between min-h-[520px] py-4 animate-cineva-in">
+        <div className="hidden lg:flex lg:col-span-6 xl:col-span-6 flex-col justify-between min-h-[500px] py-4 animate-cineva-in">
           <div>
             <BrandLogo size="lg" />
           </div>
@@ -158,16 +159,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
         {/* Right Authentication Card */}
         <div className="w-full lg:col-span-6 xl:col-span-6 flex justify-center lg:justify-end animate-cineva-in">
-          <div className="w-full max-w-[460px] rounded-[24px] border border-white/[0.08] bg-[#0A0F0D]/90 backdrop-blur-xl p-6 sm:p-8 shadow-[0_24px_64px_-16px_rgba(0,0,0,0.85)]">
-            <div className="lg:hidden mb-6 pb-5 border-b border-white/[0.08]">
-              <BrandLogo size="lg" showTagline />
+          <div className="w-full max-w-[460px] rounded-[24px] border border-white/[0.08] bg-[#0A0F0D]/90 backdrop-blur-xl p-5 sm:p-8 shadow-[0_24px_64px_-16px_rgba(0,0,0,0.85),0_0_50px_-24px_rgba(34,197,94,0.22)]">
+            <div className="lg:hidden mb-4 pb-4 border-b border-white/[0.08]">
+              <BrandLogo size="md" showTagline />
             </div>
 
-            <div className="mb-6">
-              <h2 className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-[#F5F7F5]">
+            <div className="mb-4 sm:mb-6">
+              <h2 className="font-display text-xl sm:text-[26px] font-bold tracking-tight text-[#F5F7F5]">
                 Conectar lista IPTV
               </h2>
-              <p className="mt-1.5 text-sm text-[#A7B3AB] leading-relaxed">
+              <p className="mt-1 text-xs sm:text-sm text-[#A7B3AB] leading-relaxed">
                 Insira os dados fornecidos pelo seu provedor para carregar seu catálogo real.
               </p>
             </div>

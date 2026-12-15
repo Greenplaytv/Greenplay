@@ -48,9 +48,9 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <>
       {/* Desktop & Mobile Top Navigation */}
-      <header className="sticky top-0 z-40 w-full bg-[#050807]/85 backdrop-blur-xl border-b border-white/[0.08]">
+      <header className="sticky top-0 z-40 w-full bg-[#050807]/85 backdrop-blur-xl border-b border-white/[0.08] pt-safe">
         {/* Desktop Top Bar (3-zone contract) */}
-        <div className="hidden md:flex items-center justify-between gap-3 lg:gap-6 xl:gap-8 max-w-[1440px] mx-auto h-16 px-4 lg:px-8 xl:px-10">
+        <div className="hidden md:flex items-center justify-between gap-3 lg:gap-6 xl:gap-8 max-w-[1440px] mx-auto h-15 px-4 lg:px-8 xl:px-10">
           {/* Zone 1: Brand Wordmark */}
           <div className="shrink-0">
             <BrandLogo onClick={() => onNavigate('home')} />
@@ -86,20 +86,20 @@ export const Header: React.FC<HeaderProps> = ({
             })}
           </nav>
 
-          {/* Zone 3: Search, Install & Account Action */}
-          <div className="flex items-center gap-2 lg:gap-3 shrink-0">
+          {/* Zone 3: Search, Install, Compact Validity & Discreet Account Icon */}
+          <div className="flex items-center gap-2 lg:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => onNavigate('search')}
               aria-current={activeRoute === 'search' ? 'page' : undefined}
-              className={`inline-flex items-center gap-2 min-h-[40px] px-2.5 lg:px-3.5 py-2 rounded-[14px] border text-sm font-medium transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${
+              className={`inline-flex items-center gap-2 min-h-[38px] px-2.5 lg:px-3.5 py-1.5 rounded-[12px] border text-sm font-medium transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${
                 activeRoute === 'search'
                   ? 'border-[#22C55E]/40 bg-[#121A16] text-[#4ADE80]'
                   : 'border-white/[0.08] bg-[#0A0F0D]/80 text-[#C9D3CD] hover:text-[#F5F7F5] hover:bg-[#121A16] hover:border-white/[0.16]'
               }`}
               aria-label="Buscar catálogo"
             >
-              <Search className="h-[18px] w-[18px] shrink-0" />
+              <Search className="h-[17px] w-[17px] shrink-0" />
               <span className="hidden lg:inline">Buscar</span>
             </button>
 
@@ -118,28 +118,38 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onOpenAccount}
-              className="inline-flex items-center gap-2 min-h-[40px] px-3 lg:px-4 py-2 rounded-[14px] bg-[#22C55E] hover:bg-[#4ADE80] active:scale-[0.98] text-[#04120B] text-xs font-semibold tracking-wide shadow-[0_8px_20px_-8px_rgba(34,197,94,0.5)] transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
+              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[12px] border border-white/[0.08] bg-[#121A16] hover:bg-[#19241E] hover:border-[#22C55E]/40 text-[#D5DFD9] hover:text-[#4ADE80] transition-all duration-200 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
+              aria-label={session.mode === 'demo' ? 'Conectar IPTV' : 'Conta e conexão IPTV'}
+              title={session.mode === 'demo' ? 'Conectar IPTV' : 'Conta e conexão IPTV'}
             >
-              <User className="h-[18px] w-[18px] shrink-0" />
-              <span className="max-w-[92px] lg:max-w-[128px] truncate">
-                {session.mode === 'demo' ? 'Conectar IPTV' : session.accountLabel}
-              </span>
+              <User className="h-[18px] w-[18px]" />
             </button>
           </div>
         </div>
 
-        {/* Mobile Compact Top Bar (48px) */}
-        <div className="flex md:hidden items-center justify-between h-12 px-4">
-          <BrandLogo size="sm" onClick={() => onNavigate('home')} />
-          <div className="flex items-center gap-1">
+        {/* Mobile Compact Top Bar (48px single row with embedded trial/validity badge) */}
+        <div className="flex md:hidden items-center justify-between gap-2 h-12 px-3 sm:px-4">
+          <div className="shrink-0">
+            <BrandLogo size="sm" onClick={() => onNavigate('home')} />
+          </div>
+          <div className="flex items-center gap-1.5 min-w-0 justify-end">
+            {session.mode !== 'demo' && (
+              <ValidityCountdown
+                expiresAtTimestamp={session.expiresAtTimestamp}
+                isTrial={session.isTrial}
+                variant="compact"
+                onClick={onOpenAccount}
+                onExpired={onSessionExpired}
+              />
+            )}
             <PWAInstallPrompt compact />
             <button
               type="button"
               onClick={() => onNavigate('search')}
-              className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
+              className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[12px] border transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${
                 activeRoute === 'search'
-                  ? 'text-[#4ADE80] bg-[#121A16]'
-                  : 'text-[#C9D3CD] hover:text-[#F5F7F5]'
+                  ? 'border-[#22C55E]/40 bg-[#121A16] text-[#4ADE80]'
+                  : 'border-transparent text-[#C9D3CD] hover:text-[#F5F7F5] hover:bg-[#121A16]'
               }`}
               aria-label="Buscar"
             >
@@ -148,29 +158,14 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onOpenAccount}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#4ADE80] hover:bg-[#121A16] transition-colors cursor-pointer"
-              aria-label="Conta e conexão IPTV"
+              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[12px] border border-white/[0.08] bg-[#121A16] text-[#D5DFD9] hover:text-[#4ADE80] hover:border-[#22C55E]/40 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
+              aria-label={session.mode === 'demo' ? 'Conectar IPTV' : 'Conta e conexão IPTV'}
+              title={session.mode === 'demo' ? 'Conectar IPTV' : 'Conta e conexão IPTV'}
             >
               <User className="h-[18px] w-[18px]" />
             </button>
           </div>
         </div>
-
-        {/* Mobile Compact Validity Countdown Strip when IPTV list is connected */}
-        {session.mode !== 'demo' && (
-          <div className="flex md:hidden items-center justify-between gap-3 px-4 py-1.5 bg-[#0A0F0D] border-t border-white/[0.06] text-[11px]">
-            <span className="text-[#A7B3AB] truncate">
-              {session.isTrial ? 'Teste IPTV' : session.accountLabel}
-            </span>
-            <ValidityCountdown
-              expiresAtTimestamp={session.expiresAtTimestamp}
-              isTrial={session.isTrial}
-              variant="compact"
-              onClick={onOpenAccount}
-              onExpired={onSessionExpired}
-            />
-          </div>
-        )}
       </header>
 
       {/* Mobile Bottom Thumb-Zone Navigation (60px + safe area) */}

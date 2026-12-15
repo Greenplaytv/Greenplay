@@ -29,7 +29,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       aria-modal="true"
       aria-labelledby="account-modal-title"
     >
-      <div className="w-full sm:max-w-md rounded-t-[24px] sm:rounded-[24px] border border-white/[0.08] bg-[#0A0F0D] p-6 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.9)] animate-cineva-in pb-safe">
+      <div className="w-full sm:max-w-md max-h-[92dvh] overflow-y-auto rounded-t-[24px] sm:rounded-[24px] border border-white/[0.08] bg-[#0A0F0D] p-6 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.9)] animate-cineva-in pb-safe">
         <div className="flex items-start justify-between gap-4 pb-4 border-b border-white/[0.08]">
           <div>
             <h2 id="account-modal-title" className="font-display text-lg font-semibold text-[#F5F7F5]">

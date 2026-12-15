@@ -46,6 +46,18 @@
     outline-offset: 2px;
   }
 
+  /* Match dark greenish input styling when browser autofills saved credentials */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  input:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 1000px #121a16 inset !important;
+    box-shadow: 0 0 0 1000px #121a16 inset !important;
+    -webkit-text-fill-color: #f5f7f5 !important;
+    caret-color: #f5f7f5;
+    transition: background-color 9999s ease-out 0s;
+  }
+
   /* Custom dark-theme scrollbars */
   ::-webkit-scrollbar {
     width: 8px;
@@ -80,9 +92,44 @@
   display: none;
 }
 
-/* Safe area bottom padding for standalone PWA mobile devices */
+/* Safe area padding for standalone PWA mobile devices */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pb-mobile-nav {
+  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Keep hero banner CTAs fully visible on landscape phones and short viewports */
+.cineva-hero-banner {
+  height: clamp(390px, 60svh, 680px);
+}
+
+@media (max-height: 540px) {
+  .cineva-hero-banner {
+    height: auto;
+    min-height: 250px;
+    max-height: calc(100svh - 72px);
+  }
+
+  .cineva-hero-content {
+    padding-top: 2.25rem;
+    padding-bottom: 1.25rem;
+  }
+
+  .cineva-hero-title {
+    font-size: clamp(1.375rem, 4vw, 2.25rem);
+    margin-bottom: 0.5rem;
+  }
+
+  .cineva-hero-desc {
+    display: none;
+  }
 }
 
 /* Subtle GPU-composited entrance and loading animations */

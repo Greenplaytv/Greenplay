@@ -5,6 +5,7 @@ import {GridSkeleton} from '../components/Skeletons';
 import {getDemoCatalogPage} from '../data/demoCatalog';
 import {fetchCatalogPage} from '../services/iptvApi';
 import type {MediaItem, PaginatedCatalogResponse} from '../types/catalog';
+import {formatCategoryLabel} from '../utils/visualFormat';
 
 interface CatalogPageProps {
   mediaType: 'movie' | 'series';
@@ -114,33 +115,33 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   const Icon = mediaType === 'movie' ? Film : Tv;
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-8 pb-16 animate-cineva-fade">
-      {/* Page Header & Filters */}
-      <div className="flex flex-col gap-5 mb-8">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F5F7F5]">
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-4 sm:py-6 pb-12 sm:pb-16 animate-cineva-fade">
+      {/* Page Header & Compact Filters */}
+      <div className="flex flex-col gap-3 mb-5 sm:mb-6">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="flex items-baseline gap-3">
+            <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-[#F5F7F5]">
               {title}
             </h1>
             {data && (
-              <p className="mt-1 text-xs sm:text-sm text-[#A7B3AB] tabular-nums">
-                {data.total} {data.total === 1 ? 'título disponível' : 'títulos disponíveis'}
+              <p className="text-xs sm:text-sm text-[#A7B3AB] tabular-nums">
+                {data.total} {data.total === 1 ? 'título' : 'títulos'}
               </p>
             )}
           </div>
         </div>
 
-        {/* Filter Toolbar */}
-        <div className="rounded-[20px] border border-white/[0.08] bg-[#0A0F0D] p-3.5 sm:p-4 space-y-3.5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            <div className="relative lg:col-span-2 group">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-[#A7B3AB] group-focus-within:text-[#4ADE80] transition-colors pointer-events-none" />
+        {/* Compact Filter Toolbar */}
+        <div className="rounded-[16px] border border-white/[0.08] bg-[#0A0F0D] p-2.5 sm:p-3 space-y-2">
+          <div className="grid grid-cols-2 sm:grid-cols-12 gap-2 sm:gap-2.5">
+            <div className="relative col-span-2 sm:col-span-4 group">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A7B3AB] group-focus-within:text-[#4ADE80] transition-colors pointer-events-none" />
               <input
                 type="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder={`Buscar ${mediaType === 'movie' ? 'filmes' : 'séries'} por título...`}
-                className="w-full min-h-[46px] pl-11 pr-4 rounded-[14px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-sm text-[#F5F7F5] placeholder:text-[#7F8E86] transition-all duration-150"
+                className="w-full min-h-[40px] pl-9 pr-3 rounded-[12px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-xs sm:text-sm text-[#F5F7F5] placeholder:text-[#7F8E86] transition-all duration-150"
               />
             </div>
 
@@ -151,12 +152,12 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 setCategoryId(e.target.value);
                 setPage(1);
               }}
-              className="min-h-[46px] px-3.5 rounded-[14px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-sm text-[#F5F7F5] transition-all duration-150 cursor-pointer"
+              className="col-span-1 sm:col-span-3 min-h-[40px] px-2.5 sm:px-3 rounded-[12px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-xs sm:text-sm text-[#F5F7F5] transition-all duration-150 cursor-pointer truncate"
             >
               <option value="all">Todas as categorias</option>
               {data?.categories.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {formatCategoryLabel(c.name)}
                 </option>
               ))}
             </select>
@@ -168,17 +169,21 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 setGenre(e.target.value);
                 setPage(1);
               }}
-              className="min-h-[46px] px-3.5 rounded-[14px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-sm text-[#F5F7F5] transition-all duration-150 cursor-pointer"
+              className="col-span-1 sm:col-span-2 lg:col-span-3 min-h-[40px] px-2.5 sm:px-3 rounded-[12px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-xs sm:text-sm text-[#F5F7F5] transition-all duration-150 cursor-pointer truncate"
             >
               <option value="all">Todos os gêneros</option>
               {data?.genres.map((g) => (
                 <option key={g} value={g}>
-                  {g}
+                  {formatCategoryLabel(g)}
                 </option>
               ))}
             </select>
 
-            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-1">
+            <div
+              className={`col-span-2 sm:col-span-3 lg:col-span-2 grid gap-2 ${
+                data && data.years.length > 0 ? 'grid-cols-2 lg:grid-cols-1' : 'grid-cols-1'
+              }`}
+            >
               {data && data.years.length > 0 && (
                 <select
                   aria-label="Filtrar por ano"
@@ -187,7 +192,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                     setYear(e.target.value);
                     setPage(1);
                   }}
-                  className="min-h-[46px] px-3 rounded-[14px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-sm text-[#F5F7F5] lg:hidden cursor-pointer"
+                  className="min-h-[40px] px-2.5 rounded-[12px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-xs sm:text-sm text-[#F5F7F5] lg:hidden cursor-pointer"
                 >
                   <option value="all">Ano</option>
                   {data.years.map((y) => (
@@ -205,7 +210,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   setSort(e.target.value);
                   setPage(1);
                 }}
-                className="min-h-[46px] px-3.5 rounded-[14px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-sm text-[#F5F7F5] transition-all duration-150 cursor-pointer"
+                className="min-h-[40px] px-2.5 sm:px-3 rounded-[12px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-xs sm:text-sm text-[#F5F7F5] transition-all duration-150 cursor-pointer truncate"
               >
                 <option value="default">Ordenação padrão</option>
                 <option value="recent">Mais recentes</option>
@@ -218,7 +223,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
 
           {/* Desktop Year Filter Row when years exist */}
           {data && data.years.length > 0 && (
-            <div className="hidden lg:flex items-center gap-2 overflow-x-auto no-scrollbar pt-1 border-t border-white/[0.06]">
+            <div className="hidden lg:flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 border-t border-white/[0.06]">
               <span className="text-xs font-medium text-[#A7B3AB] mr-1 shrink-0">Ano:</span>
               <button
                 type="button"
@@ -226,7 +231,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   setYear('all');
                   setPage(1);
                 }}
-                className={`min-h-[36px] px-3.5 rounded-[12px] text-xs font-medium transition-all duration-150 cursor-pointer shrink-0 ${
+                className={`min-h-[32px] px-3 rounded-[10px] text-xs font-medium transition-all duration-150 cursor-pointer shrink-0 ${
                   year === 'all'
                     ? 'bg-[#22C55E] text-[#04120B] font-semibold'
                     : 'bg-[#121A16] text-[#A7B3AB] hover:text-[#F5F7F5] border border-white/[0.08]'
@@ -242,7 +247,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                     setYear(y);
                     setPage(1);
                   }}
-                  className={`min-h-[36px] px-3.5 rounded-[12px] text-xs font-mono tabular-nums transition-all duration-150 cursor-pointer shrink-0 ${
+                  className={`min-h-[32px] px-3 rounded-[10px] text-xs font-mono tabular-nums transition-all duration-150 cursor-pointer shrink-0 ${
                     year === y
                       ? 'bg-[#22C55E] text-[#04120B] font-semibold'
                       : 'bg-[#121A16] text-[#A7B3AB] hover:text-[#F5F7F5] border border-white/[0.08]'

@@ -13,10 +13,13 @@ export const PWAInstallPrompt: React.FC<{compact?: boolean}> = ({compact = false
       <button
         type="button"
         onClick={install}
-        className="inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 rounded-[14px] border border-[#22C55E]/35 bg-[#22C55E]/10 text-[#4ADE80] text-xs font-medium hover:bg-[#22C55E]/20 transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
+        className={`inline-flex items-center justify-center rounded-[12px] border border-[#22C55E]/35 bg-[#22C55E]/10 text-[#4ADE80] text-xs font-medium hover:bg-[#22C55E]/20 transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${
+          compact ? 'min-h-[38px] min-w-[38px] p-0' : 'gap-2 min-h-[38px] px-3 py-1.5'
+        }`}
         title="Instalar Cineva como aplicativo"
+        aria-label="Instalar Cineva como aplicativo"
       >
-        <Download className="h-[18px] w-[18px] shrink-0" />
+        <Download className="h-[17px] w-[17px] shrink-0" />
         {!compact && <span>Instalar app</span>}
       </button>
     );
@@ -28,9 +31,13 @@ export const PWAInstallPrompt: React.FC<{compact?: boolean}> = ({compact = false
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-[14px] border border-white/[0.1] bg-[#121A16] text-[#E2EAE5] text-xs font-medium hover:bg-[#18221D] hover:border-[#22C55E]/35 transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer"
+          className={`inline-flex items-center justify-center rounded-[12px] border border-white/[0.1] bg-[#121A16] text-[#E2EAE5] text-xs font-medium hover:bg-[#18221D] hover:border-[#22C55E]/35 transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${
+            compact ? 'min-h-[38px] min-w-[38px] p-0' : 'gap-1.5 min-h-[38px] px-3 py-1.5'
+          }`}
+          aria-label="Instalar Cineva"
+          title="Instalar Cineva"
         >
-          <Download className="h-[18px] w-[18px] shrink-0 text-[#4ADE80]" />
+          <Download className="h-[17px] w-[17px] shrink-0 text-[#4ADE80]" />
           {!compact && <span>Instalar</span>}
         </button>
 
@@ -41,7 +48,7 @@ export const PWAInstallPrompt: React.FC<{compact?: boolean}> = ({compact = false
             aria-modal="true"
             aria-labelledby="ios-pwa-title"
           >
-            <div className="w-full max-w-sm rounded-[24px] border border-white/[0.08] bg-[#0A0F0D] p-6 shadow-2xl animate-cineva-in">
+            <div className="w-full max-w-sm rounded-[24px] border border-white/[0.08] bg-[#0A0F0D] p-6 pb-safe shadow-2xl animate-cineva-in">
               <div className="flex items-start justify-between gap-4">
                 <h3 id="ios-pwa-title" className="font-display text-lg font-semibold text-[#F5F7F5]">
                   Instalar no iPhone ou iPad

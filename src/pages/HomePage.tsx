@@ -4,6 +4,7 @@ import {HeroBanner} from '../components/HeroBanner';
 import {HorizontalCarousel} from '../components/HorizontalCarousel';
 import {MediaCard} from '../components/MediaCard';
 import {HeroSkeleton, RowSkeleton} from '../components/Skeletons';
+import {formatCategoryLabel} from '../utils/visualFormat';
 import type {
   CategoryItem,
   ContinueWatchingEntry,
@@ -304,7 +305,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                   <MediaCard
                     aspect="landscape"
                     item={ch}
-                    subtitleOverride={`Ao vivo · ${ch.categoryName || 'Canal'}`}
+                    subtitleOverride={
+                      ch.categoryName
+                        ? `Ao vivo · ${formatCategoryLabel(ch.categoryName)}`
+                        : 'Ao vivo'
+                    }
                     onSelect={() => onPlayItem(ch)}
                   />
                 </div>
@@ -316,18 +321,18 @@ export const HomePage: React.FC<HomePageProps> = ({
         {/* Categorias */}
         {allCategories.length > 0 && (
           <section>
-            <h2 className="font-display text-lg sm:text-xl font-semibold tracking-tight text-[#F5F7F5] mb-4">
+            <h2 className="font-display text-lg sm:text-xl font-semibold tracking-tight text-[#F5F7F5] mb-3">
               Categorias
             </h2>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
               {allCategories.map((cat) => (
                 <button
                   key={`${cat.type}-${cat.id}`}
                   type="button"
                   onClick={() => onNavigateCatalog(cat.type, cat.id)}
-                  className="min-h-[44px] px-4 py-2.5 rounded-[14px] border border-white/[0.08] bg-[#121A16] hover:border-[#22C55E]/50 hover:bg-[#17221D] text-sm font-medium text-[#D5DFD9] hover:text-[#4ADE80] transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-[12px] border border-white/[0.08] bg-[#121A16] hover:border-[#22C55E]/50 hover:bg-[#17221D] text-xs font-medium text-[#D5DFD9] hover:text-[#4ADE80] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
                 >
-                  {cat.name}
+                  {formatCategoryLabel(cat.name)}
                 </button>
               ))}
             </div>

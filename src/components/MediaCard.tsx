@@ -1,6 +1,7 @@
 import React from 'react';
 import {Play} from 'lucide-react';
 import type {MediaItem} from '../types/catalog';
+import {getCardCleanGenre} from '../utils/visualFormat';
 import {MediaImage} from './MediaImage';
 
 interface MediaCardProps {
@@ -19,13 +20,13 @@ export const MediaCard: React.FC<MediaCardProps> = ({
   aspect = 'poster',
 }) => {
   const aspectClass = aspect === 'landscape' ? 'aspect-video' : 'aspect-[2/3]';
+  const cleanGenre = getCardCleanGenre(item);
   const subtitleParts = subtitleOverride
     ? [subtitleOverride]
     : [
-        item.rating && Number(item.rating) > 0 ? `★ ${item.rating}` : undefined,
         item.year,
-        item.genres[0] || item.categoryName,
-        item.isDemo ? 'Demonstração' : undefined,
+        cleanGenre,
+        item.rating && Number(item.rating) > 0 ? `★ ${item.rating}` : undefined,
       ].filter(Boolean);
 
   return (
@@ -62,13 +63,13 @@ export const MediaCard: React.FC<MediaCardProps> = ({
         )}
       </div>
 
-      {/* Clean unboxed title & metadata below poster */}
-      <div className="mt-3 px-0.5 space-y-1">
-        <h3 className="text-sm font-semibold text-[#F5F7F5] group-hover:text-[#4ADE80] group-focus-visible:text-[#4ADE80] transition-colors duration-200 leading-snug line-clamp-1">
+      {/* Clean title & year/genre/rating metadata below poster */}
+      <div className="mt-2.5 px-0.5 space-y-0.5">
+        <h3 className="text-sm font-semibold text-[#F5F7F5] group-hover:text-[#4ADE80] group-focus-visible:text-[#4ADE80] transition-colors duration-200 leading-snug truncate">
           {item.title}
         </h3>
         {subtitleParts.length > 0 && (
-          <p className="text-xs text-[#A7B3AB] leading-snug line-clamp-1 tabular-nums">
+          <p className="text-xs text-[#C2CCC6] leading-snug truncate tabular-nums">
             {subtitleParts.join(' · ')}
           </p>
         )}

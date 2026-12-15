@@ -588,7 +588,7 @@ export default function App() {
         onSessionExpired={() => void handleSessionExpired()}
       />
 
-      <main className="flex-1 pb-20 md:pb-0">
+      <main className="flex-1 pb-mobile-nav md:pb-0">
         {route === 'home' && (
           <HomePage
             catalog={homeCatalog}

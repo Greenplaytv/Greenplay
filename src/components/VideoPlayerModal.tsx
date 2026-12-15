@@ -1371,7 +1371,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     >
       {/* Top Overlay Header */}
       <div
-        className={`relative z-30 flex items-center justify-between gap-3 sm:gap-4 px-3 sm:px-6 py-4 bg-gradient-to-b from-[#050807]/95 via-[#050807]/60 to-transparent transition-opacity duration-200 ${
+        className={`relative z-30 flex items-center justify-between gap-3 sm:gap-4 px-3 sm:px-6 py-4 pt-safe bg-gradient-to-b from-[#050807]/95 via-[#050807]/60 to-transparent transition-opacity duration-200 ${
           showControls || sourceUnavailable || errorState ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >

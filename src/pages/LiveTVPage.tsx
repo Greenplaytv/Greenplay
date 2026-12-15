@@ -12,6 +12,7 @@ import {MediaImage} from '../components/MediaImage';
 import {GridSkeleton} from '../components/Skeletons';
 import {fetchCatalogPage, fetchOwnerLivePlaylist} from '../services/iptvApi';
 import type {CategoryItem, MediaItem} from '../types/catalog';
+import {formatCategoryLabel} from '../utils/visualFormat';
 
 interface LiveTVPageProps {
   isDemoMode: boolean;
@@ -130,26 +131,26 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
   }, [channels, isDemoMode, selectedCategory, debouncedQuery]);
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-8 pb-16 animate-cineva-fade">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-7">
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-4 sm:py-6 pb-12 sm:pb-16 animate-cineva-fade">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4 sm:mb-5">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F5F7F5]">
+          <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-[#F5F7F5]">
             TV ao vivo
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-[#A7B3AB]">
+          <p className="mt-0.5 text-xs sm:text-sm text-[#A7B3AB]">
             Canais organizados por categoria com troca rápida direto no player.
           </p>
         </div>
 
         {(channels.length > 0 || !isDemoMode) && (
-          <div className="relative w-full sm:w-80 group">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-[#A7B3AB] group-focus-within:text-[#4ADE80] transition-colors pointer-events-none" />
+          <div className="relative w-full sm:w-72 group">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A7B3AB] group-focus-within:text-[#4ADE80] transition-colors pointer-events-none" />
             <input
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Buscar canal..."
-              className="w-full min-h-[46px] pl-11 pr-4 rounded-[14px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-sm text-[#F5F7F5] placeholder:text-[#7F8E86] transition-all duration-150"
+              className="w-full min-h-[40px] pl-9 pr-3.5 rounded-[12px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-xs sm:text-sm text-[#F5F7F5] placeholder:text-[#7F8E86] transition-all duration-150"
             />
           </div>
         )}
@@ -157,14 +158,14 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
 
       {/* Category Filter Strip */}
       {categories.length > 0 && (
-        <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-4 mb-6 border-b border-white/[0.08]">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-3 mb-4 sm:mb-5 border-b border-white/[0.08]">
           <button
             type="button"
             onClick={() => {
               setSelectedCategory('all');
               setPage(1);
             }}
-            className={`min-h-[42px] px-4 rounded-[14px] text-xs sm:text-sm whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer ${
+            className={`min-h-[38px] px-3.5 rounded-[12px] text-xs whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer ${
               selectedCategory === 'all'
                 ? 'bg-[#22C55E] text-[#04120B] font-semibold shadow-[0_6px_16px_-6px_rgba(34,197,94,0.55)]'
                 : 'bg-[#121A16] border border-white/[0.08] text-[#A7B3AB] hover:text-[#F5F7F5] hover:border-white/[0.18] font-medium'
@@ -180,13 +181,13 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
                 setSelectedCategory(cat.id);
                 setPage(1);
               }}
-              className={`min-h-[42px] px-4 rounded-[14px] text-xs sm:text-sm whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer ${
+              className={`min-h-[38px] px-3.5 rounded-[12px] text-xs whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer ${
                 selectedCategory === cat.id
                   ? 'bg-[#22C55E] text-[#04120B] font-semibold shadow-[0_6px_16px_-6px_rgba(34,197,94,0.55)]'
                   : 'bg-[#121A16] border border-white/[0.08] text-[#A7B3AB] hover:text-[#F5F7F5] hover:border-white/[0.18] font-medium'
               }`}
             >
-              {cat.name}
+              {formatCategoryLabel(cat.name)}
             </button>
           ))}
         </div>
@@ -280,7 +281,9 @@ export const LiveTVPage: React.FC<LiveTVPageProps> = ({
                         {ch.title}
                       </h3>
                       {ch.categoryName && (
-                        <p className="text-xs text-[#A7B3AB] truncate">{ch.categoryName}</p>
+                        <p className="text-xs text-[#A7B3AB] truncate">
+                          {formatCategoryLabel(ch.categoryName)}
+                        </p>
                       )}
                     </div>
                   </button>

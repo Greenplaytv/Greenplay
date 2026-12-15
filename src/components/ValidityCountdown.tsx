@@ -125,11 +125,21 @@ export const ValidityCountdown: React.FC<ValidityCountdownProps> = ({
     );
   }
 
+  const labelPrefix =
+    isTrial && !isExpired
+      ? remainingMs === null
+        ? 'Teste · '
+        : 'Teste · '
+      : '';
+
   if (variant === 'compact') {
     const Content = (
       <>
         <Clock className={`h-3 w-3 shrink-0 ${iconClass}`} />
-        <span className="font-mono text-[11px] tabular-nums truncate">{text}</span>
+        <span className="font-mono text-[10.5px] sm:text-[11px] tabular-nums truncate">
+          {labelPrefix}
+          {text}
+        </span>
       </>
     );
 
@@ -138,7 +148,7 @@ export const ValidityCountdown: React.FC<ValidityCountdownProps> = ({
         <button
           type="button"
           onClick={onClick}
-          className={`inline-flex items-center gap-1.5 cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${toneTextClass}`}
+          className={`inline-flex items-center gap-1 min-w-0 max-w-full px-2 py-1 rounded-[10px] border border-white/[0.08] bg-[#121A16]/90 hover:border-[#22C55E]/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${toneTextClass}`}
           title="Ver validade da lista IPTV"
         >
           {Content}
@@ -146,17 +156,17 @@ export const ValidityCountdown: React.FC<ValidityCountdownProps> = ({
       );
     }
     return (
-      <span className={`inline-flex items-center gap-1.5 ${toneTextClass}`}>{Content}</span>
+      <span className={`inline-flex items-center gap-1.5 min-w-0 ${toneTextClass}`}>
+        {Content}
+      </span>
     );
   }
-
-  const labelPrefix = isTrial && remainingMs !== null && !isExpired ? 'Teste · ' : '';
 
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center gap-2 min-h-[40px] px-3.5 py-1.5 rounded-[14px] border border-white/[0.08] bg-[#121A16] hover:border-[#22C55E]/45 text-xs font-mono tabular-nums transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${toneTextClass}`}
+      className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-[12px] border border-white/[0.08] bg-[#121A16] hover:border-[#22C55E]/45 text-[11px] font-mono tabular-nums transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${toneTextClass}`}
       title="Tempo restante da lista IPTV"
     >
       <Clock className={`h-3.5 w-3.5 shrink-0 ${iconClass}`} />
