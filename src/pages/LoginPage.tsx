@@ -119,8 +119,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   };
 
   return (
-    <div className="relative min-h-[100dvh] w-full bg-gradient-to-b from-[#07110C] via-[#050807] to-[#040706] text-[#F5F7F5] overflow-x-hidden flex items-center justify-center">
-      {/* Subtle atmospheric green glow & desktop backdrop */}
+    <div className="relative min-h-[100dvh] w-full bg-gradient-to-b from-[#070B09] via-[#050807] to-[#040706] text-[#F5F7F5] overflow-x-hidden flex items-center justify-center">
+      {/* Subtle atmospheric theme glow & desktop backdrop */}
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
         <img
           src="/src/assets/images/hero_cinema_backdrop_1795629635479.jpg"
@@ -129,8 +129,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         />
         <div className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#050807]/75 via-[#050807]/82 to-[#050807]" />
         <div className="hidden lg:block absolute inset-0 bg-gradient-to-t from-[#050807] via-transparent to-[#050807]/75" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_14%,rgba(34,197,94,0.14),transparent_56%)]" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_82%_84%,rgba(34,197,94,0.08),transparent_48%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_14%,rgba(var(--cineva-accent-rgb),0.14),transparent_56%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_82%_84%,rgba(var(--cineva-accent-rgb),0.08),transparent_48%)]" />
       </div>
 
       {/* Unified Centered Split Layout */}
@@ -142,7 +142,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           </div>
 
           <div className="max-w-xl my-auto py-8">
-            <p className="text-sm font-medium text-[#4ADE80] tracking-wide mb-3">
+            <p className="text-sm font-medium text-[var(--cineva-accent-light)] tracking-wide mb-3">
               Seu entretenimento em um só lugar.
             </p>
             <h1 className="font-display text-4xl xl:text-[52px] font-bold tracking-tight text-[#F5F7F5] leading-[1.08] [text-wrap:balance]">
@@ -155,16 +155,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
           <div className="flex items-center gap-4 text-xs text-[#A7B3AB]">
             <span>Xtream Codes</span>
-            <span aria-hidden="true" className="text-[#4ADE80]/60">·</span>
+            <span aria-hidden="true" className="text-[var(--cineva-accent-light)]/60">·</span>
             <span>Listas M3U / M3U8</span>
-            <span aria-hidden="true" className="text-[#4ADE80]/60">·</span>
+            <span aria-hidden="true" className="text-[var(--cineva-accent-light)]/60">·</span>
             <span>Player integrado</span>
           </div>
         </div>
 
         {/* Right Authentication Card */}
         <div className="w-full lg:col-span-6 xl:col-span-6 flex justify-center lg:justify-end animate-cineva-in">
-          <div className="w-full max-w-[460px] rounded-[24px] border border-white/[0.08] bg-[#0A0F0D]/90 backdrop-blur-xl p-5 sm:p-8 shadow-[0_24px_64px_-16px_rgba(0,0,0,0.85),0_0_50px_-24px_rgba(34,197,94,0.22)]">
+          <div className="w-full max-w-[460px] rounded-[24px] border border-white/[0.08] bg-[#0A0F0D]/90 backdrop-blur-xl p-5 sm:p-8 shadow-[0_24px_64px_-16px_rgba(0,0,0,0.85),0_0_50px_-24px_rgba(var(--cineva-accent-rgb),0.22)]">
             <div className="lg:hidden mb-4 pb-4 border-b border-white/[0.08]">
               <BrandLogo size="md" showTagline />
             </div>
@@ -192,9 +192,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   setAuthMode('xtream');
                   setError(null);
                 }}
-                className={`min-h-[44px] rounded-[12px] text-xs sm:text-sm transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${
+                className={`min-h-[44px] rounded-[12px] text-xs sm:text-sm transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] ${
                   authMode === 'xtream'
-                    ? 'bg-[#22C55E] text-[#04120B] font-semibold shadow-[0_6px_18px_-6px_rgba(34,197,94,0.65)]'
+                    ? 'bg-[var(--cineva-accent)] text-[var(--cineva-on-accent)] font-semibold shadow-[0_6px_18px_-6px_rgba(var(--cineva-accent-rgb),0.65)]'
                     : 'text-[#A7B3AB] hover:text-[#F5F7F5] hover:bg-white/[0.04] font-medium'
                 }`}
               >
@@ -208,9 +208,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   setAuthMode('m3u');
                   setError(null);
                 }}
-                className={`min-h-[44px] rounded-[12px] text-xs sm:text-sm transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${
+                className={`min-h-[44px] rounded-[12px] text-xs sm:text-sm transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] ${
                   authMode === 'm3u'
-                    ? 'bg-[#22C55E] text-[#04120B] font-semibold shadow-[0_6px_18px_-6px_rgba(34,197,94,0.65)]'
+                    ? 'bg-[var(--cineva-accent)] text-[var(--cineva-on-accent)] font-semibold shadow-[0_6px_18px_-6px_rgba(var(--cineva-accent-rgb),0.65)]'
                     : 'text-[#A7B3AB] hover:text-[#F5F7F5] hover:bg-white/[0.04] font-medium'
                 }`}
               >
@@ -238,7 +238,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     URL do servidor / DNS
                   </label>
                   <div className="relative group">
-                    <Server className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-[#A7B3AB] group-focus-within:text-[#4ADE80] transition-colors pointer-events-none" />
+                    <Server className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-[#A7B3AB] group-focus-within:text-[var(--cineva-accent-light)] transition-colors pointer-events-none" />
                     <input
                       id="iptv-server"
                       type="text"
@@ -248,7 +248,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       value={serverUrl}
                       onChange={(e) => setServerUrl(e.target.value)}
                       disabled={loading}
-                      className="w-full min-h-[50px] pl-11 pr-4 rounded-[14px] bg-[#121A16] border border-white/[0.12] hover:border-white/[0.22] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-sm text-[#F5F7F5] placeholder:text-[#7F8E86] transition-all duration-150"
+                      className="w-full min-h-[50px] pl-11 pr-4 rounded-[14px] bg-[#121A16] border border-white/[0.12] hover:border-white/[0.22] focus:border-[var(--cineva-accent)] focus:ring-2 focus:ring-[rgba(var(--cineva-accent-rgb),0.25)] focus:outline-none text-sm text-[#F5F7F5] placeholder:text-[#7F8E86] transition-all duration-150"
                     />
                   </div>
                 </div>
@@ -261,7 +261,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     Usuário
                   </label>
                   <div className="relative group">
-                    <User className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-[#A7B3AB] group-focus-within:text-[#4ADE80] transition-colors pointer-events-none" />
+                    <User className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-[#A7B3AB] group-focus-within:text-[var(--cineva-accent-light)] transition-colors pointer-events-none" />
                     <input
                       id="iptv-username"
                       type="text"
@@ -270,7 +270,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
                       disabled={loading}
-                      className="w-full min-h-[50px] pl-11 pr-4 rounded-[14px] bg-[#121A16] border border-white/[0.12] hover:border-white/[0.22] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-sm text-[#F5F7F5] placeholder:text-[#7F8E86] transition-all duration-150"
+                      className="w-full min-h-[50px] pl-11 pr-4 rounded-[14px] bg-[#121A16] border border-white/[0.12] hover:border-white/[0.22] focus:border-[var(--cineva-accent)] focus:ring-2 focus:ring-[rgba(var(--cineva-accent-rgb),0.25)] focus:outline-none text-sm text-[#F5F7F5] placeholder:text-[#7F8E86] transition-all duration-150"
                     />
                   </div>
                 </div>
@@ -283,7 +283,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     Senha
                   </label>
                   <div className="relative group">
-                    <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-[#A7B3AB] group-focus-within:text-[#4ADE80] transition-colors pointer-events-none" />
+                    <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-[#A7B3AB] group-focus-within:text-[var(--cineva-accent-light)] transition-colors pointer-events-none" />
                     <input
                       id="iptv-password"
                       type={showPassword ? 'text' : 'password'}
@@ -292,7 +292,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       disabled={loading}
-                      className="w-full min-h-[50px] pl-11 pr-12 rounded-[14px] bg-[#121A16] border border-white/[0.12] hover:border-white/[0.22] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-sm text-[#F5F7F5] placeholder:text-[#7F8E86] transition-all duration-150"
+                      className="w-full min-h-[50px] pl-11 pr-12 rounded-[14px] bg-[#121A16] border border-white/[0.12] hover:border-white/[0.22] focus:border-[var(--cineva-accent)] focus:ring-2 focus:ring-[rgba(var(--cineva-accent-rgb),0.25)] focus:outline-none text-sm text-[#F5F7F5] placeholder:text-[#7F8E86] transition-all duration-150"
                     />
                     <button
                       type="button"
@@ -308,7 +308,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full min-h-[50px] mt-2 inline-flex items-center justify-center gap-2 rounded-[16px] bg-gradient-to-r from-[#22C55E] to-[#16A34A] hover:from-[#4ADE80] hover:to-[#22C55E] active:scale-[0.985] disabled:opacity-60 text-[#04120B] font-semibold text-sm sm:text-base shadow-[0_12px_28px_-8px_rgba(34,197,94,0.45)] transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0F0D]"
+                  className="w-full min-h-[50px] mt-2 inline-flex items-center justify-center gap-2 rounded-[16px] bg-gradient-to-r from-[var(--cineva-accent)] to-[var(--cineva-accent-strong)] hover:from-[var(--cineva-accent-light)] hover:to-[var(--cineva-accent)] active:scale-[0.985] disabled:opacity-60 text-[var(--cineva-on-accent)] font-semibold text-sm sm:text-base shadow-[0_12px_28px_-8px_rgba(var(--cineva-accent-rgb),0.45)] transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0F0D]"
                 >
                   {loading ? (
                     <>
@@ -330,7 +330,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     URL completa da playlist M3U / M3U8
                   </label>
                   <div className="relative group">
-                    <Link2 className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-[#A7B3AB] group-focus-within:text-[#4ADE80] transition-colors pointer-events-none" />
+                    <Link2 className="absolute left-3.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] text-[#A7B3AB] group-focus-within:text-[var(--cineva-accent-light)] transition-colors pointer-events-none" />
                     <input
                       id="iptv-m3u"
                       type="url"
@@ -339,7 +339,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       value={m3uUrl}
                       onChange={(e) => setM3uUrl(e.target.value)}
                       disabled={loading}
-                      className="w-full min-h-[50px] pl-11 pr-4 rounded-[14px] bg-[#121A16] border border-white/[0.12] hover:border-white/[0.22] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-sm text-[#F5F7F5] placeholder:text-[#7F8E86] transition-all duration-150"
+                      className="w-full min-h-[50px] pl-11 pr-4 rounded-[14px] bg-[#121A16] border border-white/[0.12] hover:border-white/[0.22] focus:border-[var(--cineva-accent)] focus:ring-2 focus:ring-[rgba(var(--cineva-accent-rgb),0.25)] focus:outline-none text-sm text-[#F5F7F5] placeholder:text-[#7F8E86] transition-all duration-150"
                     />
                   </div>
                   <p className="mt-2.5 text-xs text-[#A7B3AB] leading-relaxed">
@@ -350,7 +350,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full min-h-[50px] mt-2 inline-flex items-center justify-center gap-2 rounded-[16px] bg-gradient-to-r from-[#22C55E] to-[#16A34A] hover:from-[#4ADE80] hover:to-[#22C55E] active:scale-[0.985] disabled:opacity-60 text-[#04120B] font-semibold text-sm sm:text-base shadow-[0_12px_28px_-8px_rgba(34,197,94,0.45)] transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0F0D]"
+                  className="w-full min-h-[50px] mt-2 inline-flex items-center justify-center gap-2 rounded-[16px] bg-gradient-to-r from-[var(--cineva-accent)] to-[var(--cineva-accent-strong)] hover:from-[var(--cineva-accent-light)] hover:to-[var(--cineva-accent)] active:scale-[0.985] disabled:opacity-60 text-[var(--cineva-on-accent)] font-semibold text-sm sm:text-base shadow-[0_12px_28px_-8px_rgba(var(--cineva-accent-rgb),0.45)] transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0F0D]"
                 >
                   {loading ? (
                     <>
@@ -397,7 +397,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 type="button"
                 onClick={onEnterDemo}
                 disabled={loading}
-                className="w-full min-h-[48px] px-4 rounded-[16px] border border-white/[0.14] bg-[#121A16] hover:bg-[#18221D] hover:border-[#22C55E]/40 active:scale-[0.99] text-[#E5ECE7] hover:text-white text-xs sm:text-sm font-medium transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
+                className="w-full min-h-[48px] px-4 rounded-[16px] border border-white/[0.14] bg-[#121A16] hover:bg-[#18221D] hover:border-[rgba(var(--cineva-accent-rgb),0.4)] active:scale-[0.99] text-[#E5ECE7] hover:text-white text-xs sm:text-sm font-medium transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)]"
               >
                 Explorar interface em modo demonstração (sem fontes de vídeo)
               </button>

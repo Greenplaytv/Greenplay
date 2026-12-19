@@ -30,9 +30,9 @@ export const MediaImage: React.FC<MediaImageProps> = ({
         aria-label={alt}
       >
         {fallbackType === 'live' ? (
-          <Tv className="h-7 w-7 text-[#4ADE80]/55 mb-2 shrink-0" />
+          <Tv className="h-7 w-7 text-[var(--cineva-accent-light)]/55 mb-2 shrink-0" />
         ) : (
-          <Film className="h-7 w-7 text-[#4ADE80]/55 mb-2 shrink-0" />
+          <Film className="h-7 w-7 text-[var(--cineva-accent-light)]/55 mb-2 shrink-0" />
         )}
         <span className="text-xs font-medium text-[#C3CEC8] line-clamp-2 max-w-[16ch] leading-snug">
           {alt}

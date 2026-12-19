@@ -11,6 +11,12 @@
     --cineva-bg: #050807;
     --cineva-bg-secondary: #0a0f0d;
     --cineva-surface: #121a16;
+    --cineva-accent: #22c55e;
+    --cineva-accent-strong: #16a34a;
+    --cineva-accent-light: #4ade80;
+    --cineva-accent-soft: #86efac;
+    --cineva-accent-rgb: 34, 197, 94;
+    --cineva-on-accent: #04120b;
     --cineva-green: #22c55e;
     --cineva-green-accent: #4ade80;
     --cineva-text: #f5f7f5;
@@ -42,11 +48,11 @@
 
   /* Consistent accessible focus outline for keyboard & TV remote navigation */
   :focus-visible {
-    outline: 2px solid #4ade80;
+    outline: 2px solid var(--cineva-accent-light);
     outline-offset: 2px;
   }
 
-  /* Match dark greenish input styling when browser autofills saved credentials */
+  /* Match dark input styling when browser autofills saved credentials */
   input:-webkit-autofill,
   input:-webkit-autofill:hover,
   input:-webkit-autofill:focus,
@@ -75,7 +81,7 @@
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(34, 197, 94, 0.55);
+    background: rgba(var(--cineva-accent-rgb), 0.55);
   }
 }
 
@@ -205,7 +211,7 @@
   animation: cinevaShimmer 1.6s ease-in-out infinite;
 }
 
-/* Sleek green progress and volume sliders inside the video player */
+/* Sleek theme-aware progress and volume sliders inside the video player */
 .cineva-range {
   -webkit-appearance: none;
   appearance: none;
@@ -226,25 +232,25 @@
   width: 14px;
   height: 14px;
   border-radius: 9999px;
-  background: #4ade80;
+  background: var(--cineva-accent-light);
   border: 2px solid #050807;
-  box-shadow: 0 0 10px rgba(34, 197, 94, 0.55);
+  box-shadow: 0 0 10px rgba(var(--cineva-accent-rgb), 0.55);
   cursor: pointer;
   transition: transform 150ms ease, background-color 150ms ease;
 }
 
 .cineva-range:hover::-webkit-slider-thumb {
   transform: scale(1.18);
-  background: #86efac;
+  background: var(--cineva-accent-soft);
 }
 
 .cineva-range::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border-radius: 9999px;
-  background: #4ade80;
+  background: var(--cineva-accent-light);
   border: 2px solid #050807;
-  box-shadow: 0 0 10px rgba(34, 197, 94, 0.55);
+  box-shadow: 0 0 10px rgba(var(--cineva-accent-rgb), 0.55);
   cursor: pointer;
 }
 

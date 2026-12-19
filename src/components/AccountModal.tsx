@@ -76,7 +76,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           {session.status && (
             <div className="flex items-center justify-between gap-4">
               <span className="text-[#A7B3AB]">Status</span>
-              <span className="font-semibold text-[#4ADE80]">{session.status}</span>
+              <span className="font-semibold text-[var(--cineva-accent-light)]">{session.status}</span>
             </div>
           )}
 
@@ -117,7 +117,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           )}
 
           <div className="mt-2 pt-3 border-t border-white/[0.06] flex items-start gap-2.5 text-xs text-[#A7B3AB] leading-relaxed">
-            <ShieldCheck className="h-4 w-4 text-[#4ADE80] shrink-0 mt-0.5" />
+            <ShieldCheck className="h-4 w-4 text-[var(--cineva-accent-light)] shrink-0 mt-0.5" />
             <span>
               Sua conexão é mantida em sessão segura criptografada sem expor DNS, usuário ou senha no navegador.
             </span>
@@ -132,7 +132,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 onClose();
                 onConnectList();
               }}
-              className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-[16px] bg-gradient-to-r from-[#22C55E] to-[#16A34A] hover:from-[#4ADE80] hover:to-[#22C55E] text-[#04120B] font-semibold text-sm shadow-[0_10px_24px_-8px_rgba(34,197,94,0.45)] transition-all duration-200 cursor-pointer"
+              className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-[16px] bg-gradient-to-r from-[var(--cineva-accent)] to-[var(--cineva-accent-strong)] hover:from-[var(--cineva-accent-light)] hover:to-[var(--cineva-accent)] text-[var(--cineva-on-accent)] font-semibold text-sm shadow-[0_10px_24px_-8px_rgba(var(--cineva-accent-rgb),0.45)] transition-all duration-200 cursor-pointer"
             >
               <Plug className="h-4 w-4" />
               <span>Conectar lista IPTV real</span>

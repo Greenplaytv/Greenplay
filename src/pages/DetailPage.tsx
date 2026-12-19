@@ -184,7 +184,7 @@ export const DetailPage: React.FC<DetailPageProps> = ({
             <button
               type="button"
               onClick={() => setReloadTick((t) => t + 1)}
-              className="min-h-[46px] inline-flex items-center gap-2 px-5 py-2.5 rounded-[14px] bg-[#22C55E] hover:bg-[#4ADE80] text-[#04120B] font-semibold text-sm transition-colors cursor-pointer"
+              className="min-h-[46px] inline-flex items-center gap-2 px-5 py-2.5 rounded-[14px] bg-[var(--cineva-accent)] hover:bg-[var(--cineva-accent-light)] text-[var(--cineva-on-accent)] font-semibold text-sm transition-colors cursor-pointer"
             >
               <RotateCcw className="h-4 w-4" />
               <span>Tentar novamente</span>
@@ -246,7 +246,7 @@ export const DetailPage: React.FC<DetailPageProps> = ({
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#050807] via-[#050807]/75 to-black/40" />
         <div className="absolute inset-0 bg-gradient-to-r from-[#050807] via-[#050807]/75 to-transparent" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_15%_80%,rgba(34,197,94,0.08),transparent_45%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_15%_80%,rgba(var(--cineva-accent-rgb),0.08),transparent_45%)]" />
 
         <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-6 pb-10 sm:pb-14">
           <button
@@ -271,7 +271,7 @@ export const DetailPage: React.FC<DetailPageProps> = ({
 
             <div className="flex-1 min-w-0 max-w-2xl">
               {/* Unboxed Metadata */}
-              <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-medium text-[#4ADE80] mb-3 tabular-nums">
+              <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-medium text-[var(--cineva-accent-light)] mb-3 tabular-nums">
                 {metaParts.map((part, idx) => (
                   <React.Fragment key={`${part}-${idx}`}>
                     {idx > 0 && (
@@ -296,7 +296,7 @@ export const DetailPage: React.FC<DetailPageProps> = ({
                 <button
                   type="button"
                   onClick={handlePrimaryPlay}
-                  className="min-h-[48px] inline-flex items-center justify-center gap-2.5 px-7 py-3 rounded-[16px] bg-gradient-to-r from-[#22C55E] to-[#16A34A] hover:from-[#4ADE80] hover:to-[#22C55E] active:scale-[0.98] text-[#04120B] font-semibold text-sm sm:text-base shadow-[0_14px_28px_-10px_rgba(34,197,94,0.5)] transition-all duration-200 cursor-pointer"
+                  className="min-h-[48px] inline-flex items-center justify-center gap-2.5 px-7 py-3 rounded-[16px] bg-gradient-to-r from-[var(--cineva-accent)] to-[var(--cineva-accent-strong)] hover:from-[var(--cineva-accent-light)] hover:to-[var(--cineva-accent)] active:scale-[0.98] text-[var(--cineva-on-accent)] font-semibold text-sm sm:text-base shadow-[0_14px_28px_-10px_rgba(var(--cineva-accent-rgb),0.5)] transition-all duration-200 cursor-pointer"
                 >
                   <Play className="h-[18px] w-[18px] fill-current shrink-0" />
                   <span>
@@ -309,7 +309,7 @@ export const DetailPage: React.FC<DetailPageProps> = ({
                   onClick={() => onToggleFavorite(item)}
                   className={`min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-[16px] border text-sm sm:text-base font-medium backdrop-blur-md transition-all duration-200 cursor-pointer ${
                     fav
-                      ? 'border-[#22C55E]/50 bg-[#22C55E]/15 text-[#4ADE80]'
+                      ? 'border-[rgba(var(--cineva-accent-rgb),0.5)] bg-[rgba(var(--cineva-accent-rgb),0.15)] text-[var(--cineva-accent-light)]'
                       : 'border-white/[0.16] bg-[#121A16]/75 hover:bg-[#121A16] text-[#F5F7F5]'
                   }`}
                 >
@@ -341,7 +341,7 @@ export const DetailPage: React.FC<DetailPageProps> = ({
                       onClick={() => setSelectedSeason(season.seasonNumber)}
                       className={`min-h-[42px] px-4 py-2 rounded-[14px] text-xs sm:text-sm whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer ${
                         active
-                          ? 'bg-[#22C55E] text-[#04120B] font-semibold shadow-[0_6px_16px_-6px_rgba(34,197,94,0.55)]'
+                          ? 'bg-[var(--cineva-accent)] text-[var(--cineva-on-accent)] font-semibold shadow-[0_6px_16px_-6px_rgba(var(--cineva-accent-rgb),0.55)]'
                           : 'bg-[#121A16] border border-white/[0.08] text-[#A7B3AB] hover:text-[#F5F7F5] hover:border-white/[0.18] font-medium'
                       }`}
                     >
@@ -406,10 +406,10 @@ export const DetailPage: React.FC<DetailPageProps> = ({
                         openThisEpisode();
                       }
                     }}
-                    className={`group text-left flex gap-3 sm:gap-4 p-3 sm:p-3.5 rounded-[16px] border transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${
+                    className={`group text-left flex gap-3 sm:gap-4 p-3 sm:p-3.5 rounded-[16px] border transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] ${
                       isLastStopped
-                        ? 'bg-[#121A16] border-[#22C55E]/40 shadow-[0_12px_28px_-14px_rgba(34,197,94,0.25)]'
-                        : 'bg-[#121A16] border-white/[0.08] hover:border-[#22C55E]/45 hover:bg-[#16201B]'
+                        ? 'bg-[#121A16] border-[rgba(var(--cineva-accent-rgb),0.4)] shadow-[0_12px_28px_-14px_rgba(var(--cineva-accent-rgb),0.25)]'
+                        : 'bg-[#121A16] border-white/[0.08] hover:border-[rgba(var(--cineva-accent-rgb),0.45)] hover:bg-[#16201B]'
                     }`}
                   >
                     <div className="relative w-28 sm:w-40 aspect-video rounded-[12px] overflow-hidden bg-[#0A0F0D] border border-white/[0.06] shrink-0">
@@ -420,14 +420,14 @@ export const DetailPage: React.FC<DetailPageProps> = ({
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                       />
                       <div className="absolute inset-0 bg-black/35 flex items-center justify-center opacity-85 group-hover:opacity-100 transition-opacity">
-                        <span className="h-9 w-9 rounded-full bg-[#22C55E]/95 text-[#04120B] flex items-center justify-center shadow-lg">
+                        <span className="h-9 w-9 rounded-full bg-[rgba(var(--cineva-accent-rgb),0.95)] text-[var(--cineva-on-accent)] flex items-center justify-center shadow-lg">
                           <Play className="h-4 w-4 fill-current ml-0.5" />
                         </span>
                       </div>
                       {progressPct > 0 && (
                         <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-black/55">
                           <div
-                            className="h-full bg-gradient-to-r from-[#22C55E] to-[#4ADE80]"
+                            className="h-full bg-gradient-to-r from-[var(--cineva-accent)] to-[var(--cineva-accent-light)]"
                             style={{width: `${Math.min(100, progressPct)}%`}}
                           />
                         </div>
@@ -435,7 +435,7 @@ export const DetailPage: React.FC<DetailPageProps> = ({
                     </div>
 
                     <div className="flex-1 min-w-0 py-0.5">
-                      <div className="flex items-center justify-between gap-2 text-xs text-[#4ADE80] font-mono tabular-nums">
+                      <div className="flex items-center justify-between gap-2 text-xs text-[var(--cineva-accent-light)] font-mono tabular-nums">
                         <span>
                           T{String(ep.seasonNumber).padStart(2, '0')} · E{String(ep.episodeNumber).padStart(2, '0')}
                         </span>
@@ -454,7 +454,7 @@ export const DetailPage: React.FC<DetailPageProps> = ({
                                   : 'Abrir episódio onde parei de assistir'
                               }
                               aria-label="Abrir episódio onde parei de assistir"
-                              className="inline-flex items-center justify-center h-7 w-7 rounded-lg bg-[#22C55E]/15 border border-[#22C55E]/40 text-[#4ADE80] hover:bg-[#22C55E]/30 hover:text-[#86EFAC] transition-colors cursor-pointer"
+                              className="inline-flex items-center justify-center h-7 w-7 rounded-lg bg-[rgba(var(--cineva-accent-rgb),0.15)] border border-[rgba(var(--cineva-accent-rgb),0.4)] text-[var(--cineva-accent-light)] hover:bg-[rgba(var(--cineva-accent-rgb),0.3)] hover:text-[var(--cineva-accent-soft)] transition-colors cursor-pointer"
                             >
                               <Eye className="h-3.5 w-3.5" />
                             </button>
@@ -464,7 +464,7 @@ export const DetailPage: React.FC<DetailPageProps> = ({
                           )}
                         </div>
                       </div>
-                      <h3 className="mt-1 text-sm sm:text-base font-semibold text-[#F5F7F5] group-hover:text-[#4ADE80] transition-colors line-clamp-1">
+                      <h3 className="mt-1 text-sm sm:text-base font-semibold text-[#F5F7F5] group-hover:text-[var(--cineva-accent-light)] transition-colors line-clamp-1">
                         {ep.title}
                       </h3>
                       {ep.description && (

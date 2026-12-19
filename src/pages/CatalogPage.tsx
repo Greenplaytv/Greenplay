@@ -135,13 +135,13 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
         <div className="rounded-[16px] border border-white/[0.08] bg-[#0A0F0D] p-2.5 sm:p-3 space-y-2">
           <div className="grid grid-cols-2 sm:grid-cols-12 gap-2 sm:gap-2.5">
             <div className="relative col-span-2 sm:col-span-4 group">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A7B3AB] group-focus-within:text-[#4ADE80] transition-colors pointer-events-none" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A7B3AB] group-focus-within:text-[var(--cineva-accent-light)] transition-colors pointer-events-none" />
               <input
                 type="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder={`Buscar ${mediaType === 'movie' ? 'filmes' : 'séries'} por título...`}
-                className="w-full min-h-[40px] pl-9 pr-3 rounded-[12px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-xs sm:text-sm text-[#F5F7F5] placeholder:text-[#7F8E86] transition-all duration-150"
+                className="w-full min-h-[40px] pl-9 pr-3 rounded-[12px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[var(--cineva-accent)] focus:ring-2 focus:ring-[rgba(var(--cineva-accent-rgb),0.25)] focus:outline-none text-xs sm:text-sm text-[#F5F7F5] placeholder:text-[#7F8E86] transition-all duration-150"
               />
             </div>
 
@@ -152,7 +152,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 setCategoryId(e.target.value);
                 setPage(1);
               }}
-              className="col-span-1 sm:col-span-3 min-h-[40px] px-2.5 sm:px-3 rounded-[12px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-xs sm:text-sm text-[#F5F7F5] transition-all duration-150 cursor-pointer truncate"
+              className="col-span-1 sm:col-span-3 min-h-[40px] px-2.5 sm:px-3 rounded-[12px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[var(--cineva-accent)] focus:ring-2 focus:ring-[rgba(var(--cineva-accent-rgb),0.25)] focus:outline-none text-xs sm:text-sm text-[#F5F7F5] transition-all duration-150 cursor-pointer truncate"
             >
               <option value="all">Todas as categorias</option>
               {data?.categories.map((c) => (
@@ -169,7 +169,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 setGenre(e.target.value);
                 setPage(1);
               }}
-              className="col-span-1 sm:col-span-2 lg:col-span-3 min-h-[40px] px-2.5 sm:px-3 rounded-[12px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-xs sm:text-sm text-[#F5F7F5] transition-all duration-150 cursor-pointer truncate"
+              className="col-span-1 sm:col-span-2 lg:col-span-3 min-h-[40px] px-2.5 sm:px-3 rounded-[12px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[var(--cineva-accent)] focus:ring-2 focus:ring-[rgba(var(--cineva-accent-rgb),0.25)] focus:outline-none text-xs sm:text-sm text-[#F5F7F5] transition-all duration-150 cursor-pointer truncate"
             >
               <option value="all">Todos os gêneros</option>
               {data?.genres.map((g) => (
@@ -192,7 +192,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                     setYear(e.target.value);
                     setPage(1);
                   }}
-                  className="min-h-[40px] px-2.5 rounded-[12px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-xs sm:text-sm text-[#F5F7F5] lg:hidden cursor-pointer"
+                  className="min-h-[40px] px-2.5 rounded-[12px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[var(--cineva-accent)] focus:ring-2 focus:ring-[rgba(var(--cineva-accent-rgb),0.25)] focus:outline-none text-xs sm:text-sm text-[#F5F7F5] lg:hidden cursor-pointer"
                 >
                   <option value="all">Ano</option>
                   {data.years.map((y) => (
@@ -210,7 +210,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   setSort(e.target.value);
                   setPage(1);
                 }}
-                className="min-h-[40px] px-2.5 sm:px-3 rounded-[12px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[#22C55E] focus:ring-2 focus:ring-[#22C55E]/25 focus:outline-none text-xs sm:text-sm text-[#F5F7F5] transition-all duration-150 cursor-pointer truncate"
+                className="min-h-[40px] px-2.5 sm:px-3 rounded-[12px] bg-[#121A16] border border-white/[0.1] hover:border-white/[0.2] focus:border-[var(--cineva-accent)] focus:ring-2 focus:ring-[rgba(var(--cineva-accent-rgb),0.25)] focus:outline-none text-xs sm:text-sm text-[#F5F7F5] transition-all duration-150 cursor-pointer truncate"
               >
                 <option value="default">Ordenação padrão</option>
                 <option value="recent">Mais recentes</option>
@@ -233,7 +233,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 }}
                 className={`min-h-[32px] px-3 rounded-[10px] text-xs font-medium transition-all duration-150 cursor-pointer shrink-0 ${
                   year === 'all'
-                    ? 'bg-[#22C55E] text-[#04120B] font-semibold'
+                    ? 'bg-[var(--cineva-accent)] text-[var(--cineva-on-accent)] font-semibold'
                     : 'bg-[#121A16] text-[#A7B3AB] hover:text-[#F5F7F5] border border-white/[0.08]'
                 }`}
               >
@@ -249,7 +249,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   }}
                   className={`min-h-[32px] px-3 rounded-[10px] text-xs font-mono tabular-nums transition-all duration-150 cursor-pointer shrink-0 ${
                     year === y
-                      ? 'bg-[#22C55E] text-[#04120B] font-semibold'
+                      ? 'bg-[var(--cineva-accent)] text-[var(--cineva-on-accent)] font-semibold'
                       : 'bg-[#121A16] text-[#A7B3AB] hover:text-[#F5F7F5] border border-white/[0.08]'
                   }`}
                 >
@@ -277,7 +277,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
             <button
               type="button"
               onClick={() => setReloadTick((t) => t + 1)}
-              className="mt-6 min-h-[46px] inline-flex items-center gap-2 px-6 py-2.5 rounded-[14px] bg-[#22C55E] hover:bg-[#4ADE80] text-[#04120B] font-semibold text-sm transition-colors duration-200 cursor-pointer"
+              className="mt-6 min-h-[46px] inline-flex items-center gap-2 px-6 py-2.5 rounded-[14px] bg-[var(--cineva-accent)] hover:bg-[var(--cineva-accent-light)] text-[var(--cineva-on-accent)] font-semibold text-sm transition-colors duration-200 cursor-pointer"
             >
               <RotateCcw className="h-4 w-4" />
               <span>Tentar novamente</span>
@@ -287,8 +287,8 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
       ) : items.length === 0 ? (
         <div className="py-16 text-center max-w-md mx-auto">
           <div className="rounded-[24px] border border-white/[0.08] bg-[#0A0F0D] p-8">
-            <div className="mx-auto mb-4 h-12 w-12 rounded-2xl border border-[#22C55E]/25 bg-[#22C55E]/10 flex items-center justify-center">
-              <Icon className="h-6 w-6 text-[#4ADE80]" />
+            <div className="mx-auto mb-4 h-12 w-12 rounded-2xl border border-[rgba(var(--cineva-accent-rgb),0.25)] bg-[rgba(var(--cineva-accent-rgb),0.1)] flex items-center justify-center">
+              <Icon className="h-6 w-6 text-[var(--cineva-accent-light)]" />
             </div>
             <h2 className="font-display text-lg font-semibold text-[#F5F7F5]">
               Nenhum título encontrado
@@ -316,7 +316,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
               <button
                 type="button"
                 onClick={() => setReloadTick((t) => t + 1)}
-                className="min-h-[42px] inline-flex items-center gap-2 px-5 rounded-[14px] bg-[#22C55E]/15 hover:bg-[#22C55E]/25 text-[#4ADE80] text-xs font-semibold transition-colors cursor-pointer"
+                className="min-h-[42px] inline-flex items-center gap-2 px-5 rounded-[14px] bg-[rgba(var(--cineva-accent-rgb),0.15)] hover:bg-[rgba(var(--cineva-accent-rgb),0.25)] text-[var(--cineva-accent-light)] text-xs font-semibold transition-colors cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>Tentar carregar mais novamente</span>
@@ -330,7 +330,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 type="button"
                 disabled={loadingMore}
                 onClick={() => setPage((p) => p + 1)}
-                className="min-h-[48px] px-7 py-2.5 rounded-[16px] border border-[#22C55E]/40 bg-[#121A16] hover:bg-[#22C55E]/15 hover:border-[#4ADE80] text-[#4ADE80] text-sm font-semibold transition-all duration-200 cursor-pointer disabled:opacity-50"
+                className="min-h-[48px] px-7 py-2.5 rounded-[16px] border border-[rgba(var(--cineva-accent-rgb),0.4)] bg-[#121A16] hover:bg-[rgba(var(--cineva-accent-rgb),0.15)] hover:border-[var(--cineva-accent-light)] text-[var(--cineva-accent-light)] text-sm font-semibold transition-all duration-200 cursor-pointer disabled:opacity-50"
               >
                 {loadingMore ? 'Carregando...' : 'Carregar mais títulos'}
               </button>

@@ -49,7 +49,7 @@ export const MyListPage: React.FC<MyListPageProps> = ({
                 onClick={() => setFilter(tab.key)}
                 className={`min-h-[40px] px-4 rounded-[12px] text-xs sm:text-sm whitespace-nowrap transition-all duration-200 cursor-pointer ${
                   filter === tab.key
-                    ? 'bg-[#22C55E] text-[#04120B] font-semibold shadow-[0_6px_16px_-6px_rgba(34,197,94,0.55)]'
+                    ? 'bg-[var(--cineva-accent)] text-[var(--cineva-on-accent)] font-semibold shadow-[0_6px_16px_-6px_rgba(var(--cineva-accent-rgb),0.55)]'
                     : 'text-[#A7B3AB] hover:text-[#F5F7F5] hover:bg-white/[0.04] font-medium'
                 }`}
               >
@@ -63,8 +63,8 @@ export const MyListPage: React.FC<MyListPageProps> = ({
       {filtered.length === 0 ? (
         <div className="py-16 text-center max-w-md mx-auto">
           <div className="rounded-[24px] border border-white/[0.08] bg-[#0A0F0D] p-8 shadow-2xl">
-            <div className="mx-auto mb-4 h-12 w-12 rounded-2xl border border-[#22C55E]/30 bg-[#22C55E]/10 flex items-center justify-center">
-              <Bookmark className="h-6 w-6 text-[#4ADE80]" />
+            <div className="mx-auto mb-4 h-12 w-12 rounded-2xl border border-[rgba(var(--cineva-accent-rgb),0.3)] bg-[rgba(var(--cineva-accent-rgb),0.1)] flex items-center justify-center">
+              <Bookmark className="h-6 w-6 text-[var(--cineva-accent-light)]" />
             </div>
             <h2 className="font-display text-lg font-semibold text-[#F5F7F5]">
               Sua lista está vazia

@@ -531,13 +531,13 @@ export default function App() {
     return (
       <div className="relative min-h-screen bg-[#050807] text-[#F5F7F5] flex flex-col items-center justify-center px-6 overflow-hidden">
         <div
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(34,197,94,0.09),transparent_62%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(var(--cineva-accent-rgb),0.09),transparent_62%)]"
           aria-hidden="true"
         />
         <div className="relative z-10 flex flex-col items-center text-center animate-cineva-in">
           <BrandLogo size="lg" showTagline />
           <div className="mt-8 w-52 h-1 rounded-full bg-white/[0.08] overflow-hidden">
-            <div className="h-full w-24 rounded-full bg-gradient-to-r from-[#22C55E] to-[#4ADE80] animate-cineva-loading-bar" />
+            <div className="h-full w-24 rounded-full bg-gradient-to-r from-[var(--cineva-accent)] to-[var(--cineva-accent-light)] animate-cineva-loading-bar" />
           </div>
           <p className="mt-4 text-sm font-medium text-[#D5DFD9] tracking-wide">
             Restaurando sua conexão IPTV...

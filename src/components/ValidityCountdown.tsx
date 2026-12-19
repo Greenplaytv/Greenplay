@@ -114,7 +114,7 @@ export const ValidityCountdown: React.FC<ValidityCountdownProps> = ({
       ? 'text-amber-400'
       : remainingMs === null
         ? 'text-[#8C9B93]'
-        : 'text-[#4ADE80]';
+        : 'text-[var(--cineva-accent-light)]';
 
   if (variant === 'detailed') {
     return (
@@ -148,7 +148,7 @@ export const ValidityCountdown: React.FC<ValidityCountdownProps> = ({
         <button
           type="button"
           onClick={onClick}
-          className={`inline-flex items-center gap-1 min-w-0 max-w-full px-2 py-1 rounded-[10px] border border-white/[0.08] bg-[#121A16]/90 hover:border-[#22C55E]/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${toneTextClass}`}
+          className={`inline-flex items-center gap-1 min-w-0 max-w-full px-2 py-1 rounded-[10px] border border-white/[0.08] bg-[#121A16]/90 hover:border-[rgba(var(--cineva-accent-rgb),0.4)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] ${toneTextClass}`}
           title="Ver validade da lista IPTV"
         >
           {Content}
@@ -166,7 +166,7 @@ export const ValidityCountdown: React.FC<ValidityCountdownProps> = ({
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-[12px] border border-white/[0.08] bg-[#121A16] hover:border-[#22C55E]/45 text-[11px] font-mono tabular-nums transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${toneTextClass}`}
+      className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-[12px] border border-white/[0.08] bg-[#121A16] hover:border-[rgba(var(--cineva-accent-rgb),0.45)] text-[11px] font-mono tabular-nums transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] ${toneTextClass}`}
       title="Tempo restante da lista IPTV"
     >
       <Clock className={`h-3.5 w-3.5 shrink-0 ${iconClass}`} />

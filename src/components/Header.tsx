@@ -11,6 +11,7 @@ import {
 import type {AuthSessionInfo} from '../types/catalog';
 import {BrandLogo} from './BrandLogo';
 import {PWAInstallPrompt} from './PWAInstallPrompt';
+import {ThemePicker} from './ThemePicker';
 import {ValidityCountdown} from './ValidityCountdown';
 
 export type AppRoute =
@@ -67,9 +68,9 @@ export const Header: React.FC<HeaderProps> = ({
                   type="button"
                   onClick={() => onNavigate(item.route)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`relative inline-flex items-center gap-1.5 lg:gap-2 py-2.5 text-xs lg:text-sm font-medium transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] rounded-lg ${
+                  className={`relative inline-flex items-center gap-1.5 lg:gap-2 py-2.5 text-xs lg:text-sm font-medium transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] rounded-lg ${
                     isActive
-                      ? 'text-[#4ADE80]'
+                      ? 'text-[var(--cineva-accent-light)]'
                       : 'text-[#A7B3AB] hover:text-[#F5F7F5]'
                   }`}
                 >
@@ -77,7 +78,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <span>{item.label}</span>
                   {isActive && (
                     <span
-                      className="absolute left-0 right-0 -bottom-[1px] h-[2px] bg-[#22C55E] rounded-full shadow-[0_0_10px_rgba(34,197,94,0.6)]"
+                      className="absolute left-0 right-0 -bottom-[1px] h-[2px] bg-[var(--cineva-accent)] rounded-full shadow-[0_0_10px_rgba(var(--cineva-accent-rgb),0.6)]"
                       aria-hidden="true"
                     />
                   )}
@@ -86,15 +87,15 @@ export const Header: React.FC<HeaderProps> = ({
             })}
           </nav>
 
-          {/* Zone 3: Search, Install, Compact Validity & Discreet Account Icon */}
+          {/* Zone 3: Search, Install, Theme, Compact Validity & Discreet Account Icon */}
           <div className="flex items-center gap-2 lg:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => onNavigate('search')}
               aria-current={activeRoute === 'search' ? 'page' : undefined}
-              className={`inline-flex items-center gap-2 min-h-[38px] px-2.5 lg:px-3.5 py-1.5 rounded-[12px] border text-sm font-medium transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${
+              className={`inline-flex items-center gap-2 min-h-[38px] px-2.5 lg:px-3.5 py-1.5 rounded-[12px] border text-sm font-medium transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] ${
                 activeRoute === 'search'
-                  ? 'border-[#22C55E]/40 bg-[#121A16] text-[#4ADE80]'
+                  ? 'border-[rgba(var(--cineva-accent-rgb),0.4)] bg-[#121A16] text-[var(--cineva-accent-light)]'
                   : 'border-white/[0.08] bg-[#0A0F0D]/80 text-[#C9D3CD] hover:text-[#F5F7F5] hover:bg-[#121A16] hover:border-white/[0.16]'
               }`}
               aria-label="Buscar catálogo"
@@ -115,10 +116,12 @@ export const Header: React.FC<HeaderProps> = ({
               />
             )}
 
+            <ThemePicker />
+
             <button
               type="button"
               onClick={onOpenAccount}
-              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[12px] border border-white/[0.08] bg-[#121A16] hover:bg-[#19241E] hover:border-[#22C55E]/40 text-[#D5DFD9] hover:text-[#4ADE80] transition-all duration-200 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
+              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[12px] border border-white/[0.08] bg-[#121A16] hover:bg-[#19241E] hover:border-[rgba(var(--cineva-accent-rgb),0.4)] text-[#D5DFD9] hover:text-[var(--cineva-accent-light)] transition-all duration-200 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)]"
               aria-label={session.mode === 'demo' ? 'Conectar IPTV' : 'Conta e conexão IPTV'}
               title={session.mode === 'demo' ? 'Conectar IPTV' : 'Conta e conexão IPTV'}
             >
@@ -132,7 +135,7 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="shrink-0">
             <BrandLogo size="sm" onClick={() => onNavigate('home')} />
           </div>
-          <div className="flex items-center gap-1.5 min-w-0 justify-end">
+          <div className="flex items-center gap-1 min-w-0 justify-end">
             {session.mode !== 'demo' && (
               <ValidityCountdown
                 expiresAtTimestamp={session.expiresAtTimestamp}
@@ -143,12 +146,13 @@ export const Header: React.FC<HeaderProps> = ({
               />
             )}
             <PWAInstallPrompt compact />
+            <ThemePicker compact />
             <button
               type="button"
               onClick={() => onNavigate('search')}
-              className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[12px] border transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] ${
+              className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[12px] border transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] ${
                 activeRoute === 'search'
-                  ? 'border-[#22C55E]/40 bg-[#121A16] text-[#4ADE80]'
+                  ? 'border-[rgba(var(--cineva-accent-rgb),0.4)] bg-[#121A16] text-[var(--cineva-accent-light)]'
                   : 'border-transparent text-[#C9D3CD] hover:text-[#F5F7F5] hover:bg-[#121A16]'
               }`}
               aria-label="Buscar"
@@ -158,7 +162,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onOpenAccount}
-              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[12px] border border-white/[0.08] bg-[#121A16] text-[#D5DFD9] hover:text-[#4ADE80] hover:border-[#22C55E]/40 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
+              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[12px] border border-white/[0.08] bg-[#121A16] text-[#D5DFD9] hover:text-[var(--cineva-accent-light)] hover:border-[rgba(var(--cineva-accent-rgb),0.4)] transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)]"
               aria-label={session.mode === 'demo' ? 'Conectar IPTV' : 'Conta e conexão IPTV'}
               title={session.mode === 'demo' ? 'Conectar IPTV' : 'Conta e conexão IPTV'}
             >
@@ -184,12 +188,12 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={() => onNavigate(item.route)}
                 aria-current={isActive ? 'page' : undefined}
                 className={`relative min-h-[46px] flex flex-col items-center justify-center gap-1 transition-colors duration-200 cursor-pointer ${
-                  isActive ? 'text-[#4ADE80]' : 'text-[#A7B3AB] hover:text-[#F5F7F5]'
+                  isActive ? 'text-[var(--cineva-accent-light)]' : 'text-[#A7B3AB] hover:text-[#F5F7F5]'
                 }`}
               >
                 {isActive && (
                   <span
-                    className="absolute top-0 w-7 h-[2.5px] rounded-full bg-[#22C55E]"
+                    className="absolute top-0 w-7 h-[2.5px] rounded-full bg-[var(--cineva-accent)]"
                     aria-hidden="true"
                   />
                 )}

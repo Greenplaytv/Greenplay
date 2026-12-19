@@ -36,7 +36,7 @@ export const HorizontalCarousel: React.FC<HorizontalCarouselProps> = ({
           <button
             type="button"
             onClick={onAction}
-            className="text-xs sm:text-sm font-semibold text-[#4ADE80] hover:text-[#86EFAC] transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-lg px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
+            className="text-xs sm:text-sm font-semibold text-[var(--cineva-accent-light)] hover:text-[var(--cineva-accent-soft)] transition-colors whitespace-nowrap shrink-0 cursor-pointer rounded-lg px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)]"
           >
             {actionLabel}
           </button>
@@ -48,7 +48,7 @@ export const HorizontalCarousel: React.FC<HorizontalCarouselProps> = ({
         <button
           type="button"
           onClick={() => scrollByAmount('left')}
-          className="hidden md:flex absolute left-0 top-[38%] -translate-y-1/2 -translate-x-3 z-20 h-11 w-11 items-center justify-center rounded-full bg-[#121A16]/95 border border-white/[0.12] backdrop-blur-md text-[#F5F7F5] opacity-0 group-hover/section:opacity-100 group-focus-within/section:opacity-100 hover:bg-[#22C55E] hover:text-[#04120B] hover:border-[#22C55E] transition-all duration-200 shadow-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
+          className="hidden md:flex absolute left-0 top-[38%] -translate-y-1/2 -translate-x-3 z-20 h-11 w-11 items-center justify-center rounded-full bg-[#121A16]/95 border border-white/[0.12] backdrop-blur-md text-[#F5F7F5] opacity-0 group-hover/section:opacity-100 group-focus-within/section:opacity-100 hover:bg-[var(--cineva-accent)] hover:text-[var(--cineva-on-accent)] hover:border-[var(--cineva-accent)] transition-all duration-200 shadow-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)]"
           aria-label={`Rolar ${title} para a esquerda`}
         >
           <ChevronLeft className="h-5 w-5" />
@@ -64,7 +64,7 @@ export const HorizontalCarousel: React.FC<HorizontalCarouselProps> = ({
         <button
           type="button"
           onClick={() => scrollByAmount('right')}
-          className="hidden md:flex absolute right-0 top-[38%] -translate-y-1/2 translate-x-3 z-20 h-11 w-11 items-center justify-center rounded-full bg-[#121A16]/95 border border-white/[0.12] backdrop-blur-md text-[#F5F7F5] opacity-0 group-hover/section:opacity-100 group-focus-within/section:opacity-100 hover:bg-[#22C55E] hover:text-[#04120B] hover:border-[#22C55E] transition-all duration-200 shadow-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
+          className="hidden md:flex absolute right-0 top-[38%] -translate-y-1/2 translate-x-3 z-20 h-11 w-11 items-center justify-center rounded-full bg-[#121A16]/95 border border-white/[0.12] backdrop-blur-md text-[#F5F7F5] opacity-0 group-hover/section:opacity-100 group-focus-within/section:opacity-100 hover:bg-[var(--cineva-accent)] hover:text-[var(--cineva-on-accent)] hover:border-[var(--cineva-accent)] transition-all duration-200 shadow-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)]"
           aria-label={`Rolar ${title} para a direita`}
         >
           <ChevronRight className="h-5 w-5" />

@@ -34,7 +34,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({item, onPlay, onMoreInfo}
         <div className="max-w-2xl">
           {/* Small Clean Content-Type Badge */}
           <div className="mb-2.5">
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-md border border-[#22C55E]/40 bg-[#0A0F0D]/75 backdrop-blur-md text-[11px] font-semibold tracking-wide uppercase text-[#4ADE80]">
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-md border border-[rgba(var(--cineva-accent-rgb),0.4)] bg-[#0A0F0D]/75 backdrop-blur-md text-[11px] font-semibold tracking-wide uppercase text-[var(--cineva-accent-light)]">
               {typeBadge}
             </span>
           </div>
@@ -53,7 +53,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({item, onPlay, onMoreInfo}
             <button
               type="button"
               onClick={() => onPlay(item)}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] sm:min-h-[48px] px-5 sm:px-7 py-2.5 sm:py-3 rounded-[14px] sm:rounded-[16px] bg-gradient-to-r from-[#22C55E] to-[#16A34A] hover:from-[#4ADE80] hover:to-[#22C55E] active:scale-[0.98] text-[#04120B] font-semibold text-sm sm:text-base shadow-[0_14px_30px_-10px_rgba(34,197,94,0.55)] transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] focus-visible:ring-offset-2 focus-visible:ring-offset-[#050807]"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] sm:min-h-[48px] px-5 sm:px-7 py-2.5 sm:py-3 rounded-[14px] sm:rounded-[16px] bg-gradient-to-r from-[var(--cineva-accent)] to-[var(--cineva-accent-strong)] hover:from-[var(--cineva-accent-light)] hover:to-[var(--cineva-accent)] active:scale-[0.98] text-[var(--cineva-on-accent)] font-semibold text-sm sm:text-base shadow-[0_14px_30px_-10px_rgba(var(--cineva-accent-rgb),0.55)] transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#050807]"
             >
               <Play className="h-[18px] w-[18px] fill-current shrink-0" />
               <span>Assistir</span>
@@ -62,7 +62,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({item, onPlay, onMoreInfo}
             <button
               type="button"
               onClick={() => onMoreInfo(item)}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] sm:min-h-[48px] px-4 sm:px-6 py-2.5 sm:py-3 rounded-[14px] sm:rounded-[16px] border border-white/[0.18] bg-[#0A0F0D]/80 hover:bg-[#121A16] hover:border-white/[0.3] active:scale-[0.98] text-[#F5F7F5] font-medium text-sm sm:text-base backdrop-blur-md transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80] focus-visible:ring-offset-2 focus-visible:ring-offset-[#050807]"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] sm:min-h-[48px] px-4 sm:px-6 py-2.5 sm:py-3 rounded-[14px] sm:rounded-[16px] border border-white/[0.18] bg-[#0A0F0D]/80 hover:bg-[#121A16] hover:border-white/[0.3] active:scale-[0.98] text-[#F5F7F5] font-medium text-sm sm:text-base backdrop-blur-md transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#050807]"
             >
               <Info className="h-[18px] w-[18px] shrink-0 text-[#C2CCC6]" />
               <span>Mais informações</span>

@@ -76,7 +76,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <button
             type="button"
             onClick={onRetryAll}
-            className="mt-6 min-h-[46px] inline-flex items-center gap-2 px-6 py-2.5 rounded-[14px] bg-[#22C55E] hover:bg-[#4ADE80] text-[#04120B] font-semibold text-sm transition-colors duration-200 cursor-pointer"
+            className="mt-6 min-h-[46px] inline-flex items-center gap-2 px-6 py-2.5 rounded-[14px] bg-[var(--cineva-accent)] hover:bg-[var(--cineva-accent-light)] text-[var(--cineva-on-accent)] font-semibold text-sm transition-colors duration-200 cursor-pointer"
           >
             <RotateCcw className="h-4 w-4" />
             <span>Tentar novamente</span>
@@ -176,7 +176,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <button
               type="button"
               onClick={() => onRetrySection('movie')}
-              className="min-h-[42px] px-4 rounded-[14px] bg-[#22C55E]/15 hover:bg-[#22C55E]/25 text-[#4ADE80] text-xs font-semibold shrink-0 transition-colors cursor-pointer"
+              className="min-h-[42px] px-4 rounded-[14px] bg-[rgba(var(--cineva-accent-rgb),0.15)] hover:bg-[rgba(var(--cineva-accent-rgb),0.25)] text-[var(--cineva-accent-light)] text-xs font-semibold shrink-0 transition-colors cursor-pointer"
             >
               Tentar novamente
             </button>
@@ -211,7 +211,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <button
               type="button"
               onClick={() => onRetrySection('series')}
-              className="min-h-[42px] px-4 rounded-[14px] bg-[#22C55E]/15 hover:bg-[#22C55E]/25 text-[#4ADE80] text-xs font-semibold shrink-0 transition-colors cursor-pointer"
+              className="min-h-[42px] px-4 rounded-[14px] bg-[rgba(var(--cineva-accent-rgb),0.15)] hover:bg-[rgba(var(--cineva-accent-rgb),0.25)] text-[var(--cineva-accent-light)] text-xs font-semibold shrink-0 transition-colors cursor-pointer"
             >
               Tentar novamente
             </button>
@@ -285,7 +285,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <button
               type="button"
               onClick={() => onRetrySection('live')}
-              className="min-h-[42px] px-4 rounded-[14px] bg-[#22C55E]/15 hover:bg-[#22C55E]/25 text-[#4ADE80] text-xs font-semibold shrink-0 transition-colors cursor-pointer"
+              className="min-h-[42px] px-4 rounded-[14px] bg-[rgba(var(--cineva-accent-rgb),0.15)] hover:bg-[rgba(var(--cineva-accent-rgb),0.25)] text-[var(--cineva-accent-light)] text-xs font-semibold shrink-0 transition-colors cursor-pointer"
             >
               Tentar novamente
             </button>
@@ -330,7 +330,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   key={`${cat.type}-${cat.id}`}
                   type="button"
                   onClick={() => onNavigateCatalog(cat.type, cat.id)}
-                  className="min-h-[38px] px-3.5 py-1.5 rounded-[12px] border border-white/[0.08] bg-[#121A16] hover:border-[#22C55E]/50 hover:bg-[#17221D] text-xs font-medium text-[#D5DFD9] hover:text-[#4ADE80] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4ADE80]"
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-[12px] border border-white/[0.08] bg-[#121A16] hover:border-[rgba(var(--cineva-accent-rgb),0.5)] hover:bg-[#17221D] text-xs font-medium text-[#D5DFD9] hover:text-[var(--cineva-accent-light)] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)]"
                 >
                   {formatCategoryLabel(cat.name)}
                 </button>

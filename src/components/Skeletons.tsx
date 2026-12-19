@@ -9,7 +9,7 @@ export const HeroSkeleton: React.FC = () => (
       <div className="h-4 w-full max-w-md rounded-full cineva-shimmer mb-2.5" />
       <div className="h-4 w-4/5 max-w-sm rounded-full cineva-shimmer mb-7" />
       <div className="flex gap-3.5">
-        <div className="h-12 w-36 rounded-[16px] bg-[#22C55E]/20 cineva-shimmer" />
+        <div className="h-12 w-36 rounded-[16px] bg-[rgba(var(--cineva-accent-rgb),0.2)] cineva-shimmer" />
         <div className="h-12 w-44 rounded-[16px] cineva-shimmer" />
       </div>
     </div>
