@@ -95,6 +95,8 @@ app.use('/api', async (req, res) => {
     const webResponse = await handleApiRequest(webRequest, {
       SESSION_SECRET: process.env.SESSION_SECRET,
       DEFAULT_LIVE_PLAYLIST_URL: process.env.DEFAULT_LIVE_PLAYLIST_URL,
+      WYZIE_API_KEY: process.env.WYZIE_API_KEY,
+      TMDB_API_KEY: process.env.TMDB_API_KEY,
     });
 
     res.status(webResponse.status);

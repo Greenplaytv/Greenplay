@@ -19,6 +19,8 @@ import {
   fetchHomeSection,
   fetchItemDetail,
   fetchPlaybackSource,
+  fetchSeasonSubtitles,
+  fetchSubtitles,
   logoutIptv,
   setSessionExpiredListener,
 } from './services/iptvApi';
@@ -311,6 +313,9 @@ export default function App() {
       subtitle: [item.year, item.genres[0]].filter(Boolean).join(' · '),
       poster: item.poster,
       banner: item.banner,
+      year: item.year,
+      imdbId: item.imdbId,
+      tmdbId: item.tmdbId,
       streamUrl: item.streamUrl,
       streamFormat: item.streamFormat,
       isDemo: item.isDemo,
@@ -335,6 +340,9 @@ export default function App() {
       subtitle: `T${String(episode.seasonNumber).padStart(2, '0')} · E${String(episode.episodeNumber).padStart(2, '0')} — ${episode.title}`,
       poster: series.poster,
       banner: episode.thumbnail || series.banner || series.poster,
+      year: series.year,
+      imdbId: series.imdbId,
+      tmdbId: series.tmdbId,
       streamUrl: episode.streamUrl,
       streamFormat: episode.streamFormat,
       isDemo: episode.isDemo ?? series.isDemo,
@@ -711,6 +719,12 @@ export default function App() {
               ? undefined
               : (type, id, signal, seriesId) =>
                   fetchPlaybackSource(type, id, signal, seriesId)
+          }
+          resolveSubtitles={
+            isDemoMode ? undefined : (params, signal) => fetchSubtitles(params, signal)
+          }
+          resolveSeasonSubtitles={
+            isDemoMode ? undefined : (params, signal) => fetchSeasonSubtitles(params, signal)
           }
           onClose={() => setPlayerTarget(null)}
           onProgress={handlePlayerProgress}

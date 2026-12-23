@@ -8,8 +8,10 @@ import type {
   MediaType,
   PaginatedCatalogResponse,
   PlaybackSourceResponse,
+  SeasonSubtitlesResponse,
   SeriesDetail,
   SessionCheckResponse,
+  SubtitlesSearchResponse,
 } from '../types/catalog';
 
 type InMemoryAuthCredentials =
@@ -350,4 +352,62 @@ export async function fetchOwnerLivePlaylist(): Promise<{
   error?: string;
 }> {
   return apiFetch('/api/iptv/owner-live', {}, {cacheTtlMs: CLIENT_CACHE_TTL_MS});
+}
+
+export async function fetchSubtitles(
+  params: {
+    type: 'movie' | 'series';
+    id?: string;
+    imdbId?: string;
+    tmdbId?: string;
+    season?: number;
+    episode?: number;
+    title?: string;
+    year?: string;
+    language?: string;
+  },
+  signal?: AbortSignal,
+): Promise<SubtitlesSearchResponse> {
+  const search = new URLSearchParams();
+  search.set('type', params.type);
+  search.set('language', params.language || 'pt-BR');
+  if (params.id) search.set('id', params.id);
+  if (params.imdbId) search.set('imdbId', params.imdbId);
+  if (params.tmdbId) search.set('tmdbId', params.tmdbId);
+  if (params.season !== undefined) search.set('season', String(params.season));
+  if (params.episode !== undefined) search.set('episode', String(params.episode));
+  if (params.title) search.set('title', params.title);
+  if (params.year) search.set('year', params.year);
+  return apiFetch<SubtitlesSearchResponse>(
+    `/api/legendas?${search.toString()}`,
+    {signal},
+  );
+}
+
+export async function fetchSeasonSubtitles(
+  params: {
+    id?: string;
+    imdbId?: string;
+    tmdbId?: string;
+    season: number;
+    title?: string;
+    year?: string;
+    language?: string;
+  },
+  signal?: AbortSignal,
+): Promise<SeasonSubtitlesResponse> {
+  const search = new URLSearchParams();
+  search.set('type', 'series');
+  search.set('scope', 'season');
+  search.set('season', String(params.season));
+  search.set('language', params.language || 'pt-BR');
+  if (params.id) search.set('id', params.id);
+  if (params.imdbId) search.set('imdbId', params.imdbId);
+  if (params.tmdbId) search.set('tmdbId', params.tmdbId);
+  if (params.title) search.set('title', params.title);
+  if (params.year) search.set('year', params.year);
+  return apiFetch<SeasonSubtitlesResponse>(
+    `/api/legendas?${search.toString()}`,
+    {signal},
+  );
 }

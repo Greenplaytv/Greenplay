@@ -23,6 +23,8 @@ export interface MediaItem {
   streamUrl?: string;
   streamFormat?: 'hls' | 'mp4' | 'mkv' | 'ts' | 'unsupported';
   channelNumber?: number;
+  imdbId?: string;
+  tmdbId?: string;
   isDemo?: boolean;
 }
 
@@ -146,6 +148,37 @@ export interface PlaybackSourceResponse {
   detectedCodecs?: DetectedMediaCodecs;
 }
 
+export interface SubtitleTrack {
+  id: string;
+  label: string;
+  language: string;
+  url: string;
+  isTranslated?: boolean;
+  isHearingImpaired?: boolean;
+  source?: string;
+}
+
+export interface SubtitlesSearchResponse {
+  ok: boolean;
+  id?: string;
+  season?: number;
+  episode?: number;
+  language?: string;
+  tracks: SubtitleTrack[];
+  cached?: boolean;
+  reason?: 'missing_key' | 'not_found' | 'rate_limit' | 'upstream_error';
+}
+
+export interface SeasonSubtitlesResponse {
+  ok: boolean;
+  id?: string;
+  season?: number;
+  language?: string;
+  episodes: Record<string, SubtitleTrack[]>;
+  cached?: boolean;
+  reason?: 'missing_key' | 'not_found' | 'rate_limit' | 'upstream_error';
+}
+
 export interface PlayerTarget {
   mediaType: MediaType;
   id: string;
@@ -153,6 +186,9 @@ export interface PlayerTarget {
   subtitle?: string;
   poster: string;
   banner: string;
+  year?: string;
+  imdbId?: string;
+  tmdbId?: string;
   streamUrl?: string;
   streamFormat?: 'hls' | 'mp4' | 'mkv' | 'ts' | 'unsupported';
   backupStreamUrl?: string;

@@ -13,10 +13,16 @@ import type {
   SeasonGroup,
   SeriesDetail,
 } from '../types/catalog';
+import {
+  handleSubtitlesSearchRequest,
+  handleSubtitleVttRequest,
+} from './subtitlesHandler';
 
 export interface WorkerEnv {
   SESSION_SECRET?: string;
   DEFAULT_LIVE_PLAYLIST_URL?: string;
+  WYZIE_API_KEY?: string;
+  TMDB_API_KEY?: string;
 }
 
 interface SessionTokenPayload {
@@ -2552,6 +2558,28 @@ async function resolveSession(
   return {payload, expired: false};
 }
 
+function extractOptionalImdbId(...candidates: unknown[]): string | undefined {
+  for (const raw of candidates) {
+    if (raw === null || raw === undefined) continue;
+    const str = String(raw).trim();
+    if (/^tt\d{5,12}$/i.test(str)) {
+      return str.toLowerCase();
+    }
+  }
+  return undefined;
+}
+
+function extractOptionalTmdbId(...candidates: unknown[]): string | undefined {
+  for (const raw of candidates) {
+    if (raw === null || raw === undefined) continue;
+    const str = String(raw).trim();
+    if (/^\d{1,12}$/.test(str) && str !== '0') {
+      return str;
+    }
+  }
+  return undefined;
+}
+
 // --- Main Fetch Router ---
 
 export async function handleApiRequest(request: Request, env: WorkerEnv): Promise<Response> {
@@ -2960,6 +2988,14 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
       }
     }
 
+    // Signed WebVTT subtitle proxy (keeps WYZIE_API_KEY on server, avoids video crossOrigin issues)
+    if (pathname === '/api/legendas/vtt' && method === 'GET') {
+      return handleSubtitleVttRequest(url, env, {
+        encryptToken: (payload) => encryptToken(payload, env),
+        decryptToken: (token) => decryptToken(token, env),
+      });
+    }
+
     // Authenticated Catalog Routes
     const sessionCheck = await resolveSession(request, env);
     if (!sessionCheck.payload) {
@@ -2979,6 +3015,14 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
       );
     }
     const session = sessionCheck.payload;
+
+    // Automatic Portuguese subtitles via Wyzie Subs (authenticated so quota stays protected)
+    if (pathname === '/api/legendas' && method === 'GET') {
+      return handleSubtitlesSearchRequest(url, env, {
+        encryptToken: (payload) => encryptToken(payload, env),
+        decryptToken: (token) => decryptToken(token, env),
+      });
+    }
 
     // Progressive single-type Home section (renders movies/series/live as soon as ready)
     if (pathname === '/api/iptv/home-section' && method === 'GET') {
@@ -3311,6 +3355,8 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
               categoryId: String(movieData.category_id || baseRaw?.categoryId || ''),
               categoryName: baseRaw?.categoryName,
               rating: info.rating ? String(info.rating) : baseRaw?.rating,
+              imdbId: extractOptionalImdbId(info.imdb_id, movieData.imdb_id),
+              tmdbId: extractOptionalTmdbId(info.tmdb_id, info.tmdb, movieData.tmdb_id),
               streamUrl: proxiedMovieUrl,
               streamFormat: direct?.streamFormat,
             };
@@ -3463,6 +3509,8 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
               categoryId: String(info.category_id || baseRaw?.categoryId || ''),
               categoryName: baseRaw?.categoryName,
               rating: info.rating ? String(info.rating) : baseRaw?.rating,
+              imdbId: extractOptionalImdbId(info.imdb_id),
+              tmdbId: extractOptionalTmdbId(info.tmdb_id, info.tmdb),
               seasons,
             };
 
