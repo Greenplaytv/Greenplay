@@ -816,10 +816,11 @@ async function handleSubtitleVttProxy(
   const headers: Record<string, string> = {
     Accept: 'text/vtt, text/plain, */*',
   };
-  if (env.WYZIE_API_KEY) {
-    headers['X-API-Key'] = env.WYZIE_API_KEY;
+  const vttApiKey = typeof env?.WYZIE_API_KEY === 'string' ? env.WYZIE_API_KEY.trim() : '';
+  if (vttApiKey) {
+    headers['X-API-Key'] = vttApiKey;
     if (/\/translate\b/i.test(fetchUrl.pathname) && !fetchUrl.searchParams.has('tk')) {
-      fetchUrl.searchParams.set('key', env.WYZIE_API_KEY);
+      fetchUrl.searchParams.set('key', vttApiKey);
     }
   }
 
@@ -914,8 +915,15 @@ export async function handleSubtitlesSearchRequest(
   env: SubtitlesEnv,
   helpers: SubtitleTokenHelpers,
 ): Promise<Response> {
-  const apiKey = env.WYZIE_API_KEY?.trim();
+  const rawWyzieKey = env?.WYZIE_API_KEY;
+  const apiKey = typeof rawWyzieKey === 'string' ? rawWyzieKey.trim() : '';
   if (!apiKey) {
+    console.warn('[Cineva Legendas] Secret ausente ou vazia no Worker', {
+      variableName: 'WYZIE_API_KEY',
+      hasBinding: Boolean(env && Object.prototype.hasOwnProperty.call(env, 'WYZIE_API_KEY')),
+      isString: typeof rawWyzieKey === 'string',
+      isEmpty: apiKey.length === 0,
+    });
     return jsonResponse(
       {
         ok: false,
