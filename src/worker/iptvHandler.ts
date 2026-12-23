@@ -49,6 +49,7 @@ interface RawCatalogItem {
   id: string;
   type: MediaType;
   title: string;
+  originalTitle?: string;
   description: string;
   rawPoster: string;
   rawBanner: string;
@@ -1502,6 +1503,7 @@ async function materializeMediaItem(
     id: raw.id,
     type: raw.type,
     title: raw.title,
+    originalTitle: raw.originalTitle,
     description: raw.description,
     poster,
     banner,
@@ -1815,10 +1817,15 @@ function mapXtreamRawList(
           ? String(raw.container_extension).toLowerCase().replace(/[^a-z0-9]/g, '')
           : undefined;
 
+    const originalTitleRaw = String(
+      raw.o_name || raw.original_name || raw.original_title || '',
+    ).trim();
+
     return {
       id,
       type,
       title,
+      originalTitle: originalTitleRaw || undefined,
       description: String(raw.plot || raw.description || '').trim(),
       rawPoster,
       rawBanner,
@@ -3032,11 +3039,12 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
           if (session.mode !== 'xtream' || !itemId || !/^[a-zA-Z0-9_-]{1,64}$/.test(itemId)) {
             return null;
           }
-          const idCacheKey = `extids-${scopeHash}-${mediaType}-${itemId}`;
+          const idCacheKey = `extids-v2-${scopeHash}-${mediaType}-${itemId}`;
           const cachedIds = await getCachedJson<{
             imdbId?: string;
             tmdbId?: string;
             title?: string;
+            originalTitle?: string;
             year?: string;
           }>(idCacheKey);
           if (cachedIds) return cachedIds;
@@ -3053,6 +3061,9 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
                 imdbId: extractOptionalImdbId(info.imdb_id, info.imdb),
                 tmdbId: extractOptionalTmdbId(info.tmdb_id, info.tmdb),
                 title: typeof info.name === 'string' ? info.name.trim() : undefined,
+                originalTitle:
+                  String(info.o_name || info.original_name || info.original_title || '').trim() ||
+                  undefined,
                 year: extractYear(info.releaseDate || info.releasedate),
               };
               await setCachedJson(idCacheKey, result);
@@ -3078,6 +3089,16 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
                 movieData.tmdb,
               ),
               title: String(movieData.name || info.name || '').trim() || undefined,
+              originalTitle:
+                String(
+                  info.o_name ||
+                    info.original_name ||
+                    info.original_title ||
+                    movieData.o_name ||
+                    movieData.original_name ||
+                    movieData.original_title ||
+                    '',
+                ).trim() || undefined,
               year: extractYear(info.releasedate || info.releaseDate),
             };
             await setCachedJson(idCacheKey, result);
@@ -3403,6 +3424,17 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
               id,
               type: 'movie',
               title: String(movieData.name || info.name || baseRaw?.title || `Filme ${id}`).trim(),
+              originalTitle:
+                String(
+                  info.o_name ||
+                    info.original_name ||
+                    info.original_title ||
+                    movieData.o_name ||
+                    movieData.original_name ||
+                    movieData.original_title ||
+                    baseRaw?.originalTitle ||
+                    '',
+                ).trim() || undefined,
               description: String(
                 info.plot || info.description || baseRaw?.description || '',
               ).trim(),
@@ -3561,6 +3593,14 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
               id,
               type: 'series',
               title: String(info.name || baseRaw?.title || `Série ${id}`).trim(),
+              originalTitle:
+                String(
+                  info.o_name ||
+                    info.original_name ||
+                    info.original_title ||
+                    baseRaw?.originalTitle ||
+                    '',
+                ).trim() || undefined,
               description: String(info.plot || baseRaw?.description || '').trim(),
               poster,
               banner,

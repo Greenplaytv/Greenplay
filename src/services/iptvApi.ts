@@ -364,6 +364,8 @@ export async function fetchSubtitles(
     season?: number;
     episode?: number;
     title?: string;
+    originalTitle?: string;
+    episodeTitle?: string;
     year?: string;
     language?: string;
   },
@@ -379,6 +381,8 @@ export async function fetchSubtitles(
   if (params.season !== undefined) search.set('season', String(params.season));
   if (params.episode !== undefined) search.set('episode', String(params.episode));
   if (params.title) search.set('title', params.title);
+  if (params.originalTitle) search.set('originalTitle', params.originalTitle);
+  if (params.episodeTitle) search.set('episodeTitle', params.episodeTitle);
   if (params.year) search.set('year', params.year);
   return apiFetch<SubtitlesSearchResponse>(
     `/api/legendas?${search.toString()}`,
@@ -394,6 +398,7 @@ export async function fetchSeasonSubtitles(
     tmdbId?: string;
     season: number;
     title?: string;
+    originalTitle?: string;
     year?: string;
     language?: string;
   },
@@ -409,6 +414,7 @@ export async function fetchSeasonSubtitles(
   if (params.imdbId) search.set('imdbId', params.imdbId);
   if (params.tmdbId) search.set('tmdbId', params.tmdbId);
   if (params.title) search.set('title', params.title);
+  if (params.originalTitle) search.set('originalTitle', params.originalTitle);
   if (params.year) search.set('year', params.year);
   return apiFetch<SeasonSubtitlesResponse>(
     `/api/legendas?${search.toString()}`,

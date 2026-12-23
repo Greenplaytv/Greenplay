@@ -1,8 +1,15 @@
 import type {
   SeasonSubtitlesResponse,
+  SubtitleFailureReason,
   SubtitleTrack,
   SubtitlesSearchResponse,
 } from '../types/catalog';
+import {
+  cleanMediaTitle,
+  extractYearFromText,
+  formatSubtitleReasonMessage,
+  resolveEffectiveSeasonEpisode,
+} from '../utils/subtitleParsing';
 
 export interface SubtitlesEnv {
   WYZIE_API_KEY?: string;
@@ -22,7 +29,13 @@ interface SubtitleTokenHelpers {
   resolveExternalIds?: (
     itemId: string,
     mediaType: 'movie' | 'series',
-  ) => Promise<{imdbId?: string; tmdbId?: string; title?: string; year?: string} | null>;
+  ) => Promise<{
+    imdbId?: string;
+    tmdbId?: string;
+    title?: string;
+    originalTitle?: string;
+    year?: string;
+  } | null>;
 }
 
 interface WyzieRawSubtitle {
@@ -59,6 +72,15 @@ interface WyzieSeasonResponse {
   episodes?: WyzieSeasonEpisodeEntry[] | Record<string, WyzieSeasonEpisodeEntry>;
 }
 
+type WyzieCallResult<T> =
+  | {ok: true; data: T}
+  | {
+      ok: false;
+      reason: SubtitleFailureReason;
+      upstreamStatus?: number;
+      detail: string;
+    };
+
 const WYZIE_BASE = 'https://sub.wyzie.io';
 const TMDB_BASE = 'https://api.themoviedb.org/3';
 const DEFAULT_LANGUAGE = 'pt-BR';
@@ -68,15 +90,21 @@ const MAX_VTT_BYTES = 5 * 1024 * 1024; // 5MB safety cap
 const MAX_MEMORY_CACHE_ENTRIES = 200;
 
 const SEARCH_CACHE_TTL_SEC = 14 * 24 * 60 * 60; // 14 days (Wyzie links stay valid for 60 days)
-const EMPTY_CACHE_TTL_SEC = 6 * 60 * 60; // 6 hours for misses
+const EMPTY_CACHE_TTL_SEC = 6 * 60 * 60; // 6 hours for genuine misses
 const VTT_CACHE_TTL_SEC = 30 * 24 * 60 * 60; // 30 days
 const TMDB_HIT_CACHE_TTL_SEC = 30 * 24 * 60 * 60; // 30 days
-const TMDB_MISS_CACHE_TTL_SEC = 24 * 60 * 60; // 24 hours
+const TMDB_MISS_CACHE_TTL_SEC = 6 * 60 * 60; // 6 hours
 const PROXY_TOKEN_TTL_SEC = 45 * 24 * 60 * 60; // 45 days (within Wyzie's 60-day link TTL)
 const RATE_LIMIT_COOLDOWN_MS = 2 * 60 * 1000; // 2 min cooldown when Wyzie returns 429
 
 const memoryCache = new Map<string, {value: unknown; expiresAt: number}>();
 let wyzieRateLimitUntil = 0;
+
+/** Test helper to clear ephemeral memory cache/cooldown between isolated checks. */
+export function __resetSubtitleCachesForTest(): void {
+  memoryCache.clear();
+  wyzieRateLimitUntil = 0;
+}
 
 function getEdgeCache(): Cache | undefined {
   const cfCaches = (globalThis as unknown as {caches?: {default?: Cache}}).caches;
@@ -189,12 +217,31 @@ function jsonResponse(data: unknown, status = 200, maxAgeSec = 0): Response {
   });
 }
 
+function redactSecret(text: string, apiKey?: string): string {
+  let out = String(text || '');
+  if (apiKey && apiKey.length >= 4) {
+    out = out.split(apiKey).join('[REDACTED]');
+  }
+  out = out.replace(/([?&]key=)[^&\s"']+/gi, '$1[REDACTED]');
+  out = out.replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, '$1[REDACTED]');
+  return out.replace(/\s+/g, ' ').trim().slice(0, 220);
+}
+
 function isAllowedWyzieUrl(rawUrl: string): URL | null {
   try {
-    const parsed = new URL(rawUrl);
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return null;
+    const parsed = trimmed.startsWith('/')
+      ? new URL(trimmed, WYZIE_BASE)
+      : new URL(trimmed);
     if (parsed.protocol !== 'https:') return null;
     const host = parsed.hostname.toLowerCase();
-    if (host === 'wyzie.io' || host.endsWith('.wyzie.io')) {
+    if (
+      host === 'wyzie.io' ||
+      host.endsWith('.wyzie.io') ||
+      host === 'wyzie.ru' ||
+      host.endsWith('.wyzie.ru')
+    ) {
       return parsed;
     }
     return null;
@@ -206,19 +253,19 @@ function isAllowedWyzieUrl(rawUrl: string): URL | null {
 function normalizeLanguageParam(raw: string | null): string {
   const trimmed = (raw || '').trim();
   if (!trimmed) return DEFAULT_LANGUAGE;
-  if (/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,4})?$/.test(trimmed)) {
-    return trimmed;
+  if (/^[a-zA-Z]{2,3}([-_][a-zA-Z0-9]{2,4})?$/.test(trimmed)) {
+    return trimmed.replace('_', '-');
   }
   return DEFAULT_LANGUAGE;
 }
 
-function normalizeExternalMediaId(raw: string | null): string | null {
+function normalizeExternalMediaId(raw: string | null | undefined): string | null {
   if (!raw) return null;
-  const trimmed = raw.trim();
+  const trimmed = String(raw).trim();
   if (/^tt\d{5,12}$/i.test(trimmed)) {
     return trimmed.toLowerCase();
   }
-  if (/^\d{1,12}$/.test(trimmed)) {
+  if (/^\d{1,12}$/.test(trimmed) && trimmed !== '0') {
     return trimmed;
   }
   return null;
@@ -234,32 +281,40 @@ function normalizePositiveInt(raw: string | null, allowZero = false): number | u
   return num;
 }
 
-function normalizeYear(raw: string | null): string | undefined {
-  if (!raw) return undefined;
-  const match = raw.match(/\b(19\d{2}|20\d{2})\b/);
-  return match ? match[1] : undefined;
+function normalizeLangCode(lang?: string): string {
+  return String(lang || '').trim().toLowerCase().replace(/_/g, '-');
 }
 
-function cleanTitleForSearch(raw: string): string {
-  return raw
-    .replace(/\(\s*(19\d{2}|20\d{2})\s*\)/g, ' ')
-    .replace(/\[[^\]]*\]/g, ' ')
-    .replace(/\b(4k|uhd|fhd|hd|sd|dublado|legendado|dual|nacional|cam|ts|hdrip|bluray|web-?dl|h264|h265|x264|x265|hevc|1080p|720p|2160p)\b/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 120);
+function isPortugueseSubtitle(sub: Pick<WyzieRawSubtitle, 'language' | 'display'>): boolean {
+  const code = normalizeLangCode(sub.language);
+  if (
+    code === 'pt-br' ||
+    code === 'pt' ||
+    code === 'pt-pt' ||
+    code === 'pob' ||
+    code === 'pb' ||
+    code === 'por' ||
+    code.startsWith('pt-')
+  ) {
+    return true;
+  }
+  const display = String(sub.display || '').toLowerCase();
+  if (/portugu|brazil|brasil|\bpt-br\b/.test(display)) {
+    return true;
+  }
+  return false;
 }
 
-function isPortugueseCode(lang: string | undefined): boolean {
-  if (!lang) return false;
-  const lower = lang.toLowerCase();
-  return lower === 'pt-br' || lower === 'pt' || lower === 'pt-pt' || lower === 'pob' || lower === 'por' || lower.startsWith('pt-');
-}
-
-function isPtBrCode(lang: string | undefined): boolean {
-  if (!lang) return false;
-  const lower = lang.toLowerCase();
-  return lower === 'pt-br' || lower === 'pob';
+function isPtBrSubtitle(sub: Pick<WyzieRawSubtitle, 'language' | 'display'>): boolean {
+  const code = normalizeLangCode(sub.language);
+  if (code === 'pt-br' || code === 'pob' || code === 'pb') {
+    return true;
+  }
+  const display = String(sub.display || '').toLowerCase();
+  if (/brazil|brasil|\(br\)|pt-br/.test(display)) {
+    return true;
+  }
+  return false;
 }
 
 function ensureVttFormatOnUrl(wyzieUrl: URL): URL {
@@ -272,15 +327,17 @@ function ensureVttFormatOnUrl(wyzieUrl: URL): URL {
 
 function formatTrackLabel(sub: WyzieRawSubtitle, index: number, total: number): string {
   const isAi = Boolean(sub.ai) || Boolean(sub.url && /\/translate\b/i.test(sub.url));
-  const langLower = (sub.language || '').toLowerCase();
+  const code = normalizeLangCode(sub.language);
   const baseLang =
-    langLower === 'pt-br' || langLower === 'pob'
+    code === 'pt-br' || code === 'pob' || code === 'pb'
       ? 'Português (BR)'
-      : langLower === 'pt-pt'
+      : code === 'pt-pt'
         ? 'Português (PT)'
-        : langLower === 'pt' || langLower === 'por'
+        : code === 'pt' || code === 'por'
           ? 'Português'
-          : (sub.display || sub.language || 'Legenda').trim();
+          : isPortugueseSubtitle(sub)
+            ? 'Português'
+            : (sub.display || sub.language || 'Legenda').trim();
 
   const tags: string[] = [];
   if (isAi) tags.push('Traduzida');
@@ -303,7 +360,6 @@ function srtToWebVtt(raw: string): string {
     return `${normalized}\n`;
   }
 
-  // Convert SRT timestamps (00:01:02,345 --> 00:01:05,678) to WebVTT dot milliseconds
   const converted = normalized.replace(
     /(\d{2}:\d{2}:\d{2}),(\d{3})(\s*-->\s*\d{2}:\d{2}:\d{2}),(\d{3})/g,
     '$1.$2$3.$4',
@@ -334,57 +390,144 @@ async function fetchWithTimeout(
   }
 }
 
-async function resolveTmdbIdByTitle(
-  title: string,
-  mediaType: 'movie' | 'series',
+async function queryTmdbSearch(
+  endpoint: 'movie' | 'tv',
+  query: string,
   year: string | undefined,
+  language: string,
   tmdbApiKey: string,
-): Promise<string | null> {
-  const cleanedTitle = cleanTitleForSearch(title);
-  if (!cleanedTitle) return null;
-
-  const cacheKey = `tmdb:${mediaType}:${cleanedTitle.toLowerCase()}:${year || ''}`;
-  const cached = await readCacheJson<{id: string | null}>(cacheKey);
-  if (cached) return cached.id;
-
-  const endpoint = mediaType === 'series' ? 'tv' : 'movie';
+): Promise<number | null> {
   const searchUrl = new URL(`${TMDB_BASE}/search/${endpoint}`);
-  searchUrl.searchParams.set('query', cleanedTitle);
-  searchUrl.searchParams.set('language', 'pt-BR');
+  searchUrl.searchParams.set('query', query);
+  searchUrl.searchParams.set('language', language);
   searchUrl.searchParams.set('api_key', tmdbApiKey);
   if (year) {
-    searchUrl.searchParams.set(
-      mediaType === 'series' ? 'first_air_date_year' : 'year',
-      year,
-    );
+    searchUrl.searchParams.set(endpoint === 'tv' ? 'first_air_date_year' : 'year', year);
   }
 
   try {
     const res = await fetchWithTimeout(searchUrl.toString(), FETCH_TIMEOUT_MS);
-    if (!res.ok) return null;
+    if (!res.ok) {
+      const bodyText = redactSecret(await res.text().catch(() => ''), tmdbApiKey);
+      console.warn('[Cineva Legendas] TMDB search error', {
+        endpoint,
+        status: res.status,
+        language,
+        message: bodyText,
+      });
+      return null;
+    }
     const data = (await res.json().catch(() => null)) as {
-      results?: Array<{id?: number}>;
+      results?: Array<{id?: number; name?: string; original_name?: string; title?: string; original_title?: string}>;
     } | null;
-    const firstId = data?.results?.[0]?.id;
-    const resolved = typeof firstId === 'number' && firstId > 0 ? String(firstId) : null;
-    await writeCacheJson(
-      cacheKey,
-      {id: resolved},
-      resolved ? TMDB_HIT_CACHE_TTL_SEC : TMDB_MISS_CACHE_TTL_SEC,
-    );
-    return resolved;
+    const first = data?.results?.[0];
+    return typeof first?.id === 'number' && first.id > 0 ? first.id : null;
+  } catch (err) {
+    console.warn('[Cineva Legendas] TMDB search failed', {
+      endpoint,
+      message: err instanceof Error ? redactSecret(err.message, tmdbApiKey) : 'network_error',
+    });
+    return null;
+  }
+}
+
+async function resolveImdbFromTmdbId(
+  endpoint: 'movie' | 'tv',
+  tmdbId: number,
+  tmdbApiKey: string,
+): Promise<string | null> {
+  const extUrl = new URL(`${TMDB_BASE}/${endpoint}/${tmdbId}/external_ids`);
+  extUrl.searchParams.set('api_key', tmdbApiKey);
+  try {
+    const res = await fetchWithTimeout(extUrl.toString(), FETCH_TIMEOUT_MS);
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      return null;
+    }
+    const data = (await res.json().catch(() => null)) as {imdb_id?: string | null} | null;
+    const imdb = data?.imdb_id ? normalizeExternalMediaId(data.imdb_id) : null;
+    return imdb && imdb.startsWith('tt') ? imdb : null;
   } catch {
     return null;
   }
+}
+
+async function resolveExternalIdByTitle(
+  title: string,
+  originalTitle: string | undefined,
+  mediaType: 'movie' | 'series',
+  year: string | undefined,
+  tmdbApiKey: string,
+): Promise<string | null> {
+  const cleanedTitle = cleanMediaTitle(title);
+  const cleanedOriginal = originalTitle ? cleanMediaTitle(originalTitle) : '';
+  if (!cleanedTitle && !cleanedOriginal) return null;
+
+  const cacheKey = `tmdb-v2:${mediaType}:${cleanedTitle.toLowerCase()}:${cleanedOriginal.toLowerCase()}:${year || ''}`;
+  const cached = await readCacheJson<{id: string | null}>(cacheKey);
+  if (cached) return cached.id;
+
+  const endpoint: 'movie' | 'tv' = mediaType === 'series' ? 'tv' : 'movie';
+  const attempts: Array<{query: string; year?: string; language: string}> = [];
+
+  if (cleanedTitle) {
+    if (year) {
+      attempts.push({query: cleanedTitle, year, language: 'pt-BR'});
+    }
+    attempts.push({query: cleanedTitle, language: 'pt-BR'});
+  }
+
+  if (cleanedOriginal && cleanedOriginal.toLowerCase() !== cleanedTitle.toLowerCase()) {
+    if (year) {
+      attempts.push({query: cleanedOriginal, year, language: 'en-US'});
+    }
+    attempts.push({query: cleanedOriginal, language: 'en-US'});
+  }
+
+  if (cleanedTitle) {
+    attempts.push({query: cleanedTitle, language: 'en-US'});
+  }
+
+  let matchedTmdbId: number | null = null;
+  for (const attempt of attempts) {
+    matchedTmdbId = await queryTmdbSearch(
+      endpoint,
+      attempt.query,
+      attempt.year,
+      attempt.language,
+      tmdbApiKey,
+    );
+    if (matchedTmdbId) break;
+  }
+
+  let resolved: string | null = null;
+  if (matchedTmdbId) {
+    // Prefer IMDb ID (e.g., tt11743610) for maximum Wyzie compatibility; fall back to TMDB numeric ID
+    resolved =
+      (await resolveImdbFromTmdbId(endpoint, matchedTmdbId, tmdbApiKey)) ||
+      String(matchedTmdbId);
+  }
+
+  await writeCacheJson(
+    cacheKey,
+    {id: resolved},
+    resolved ? TMDB_HIT_CACHE_TTL_SEC : TMDB_MISS_CACHE_TTL_SEC,
+  );
+  return resolved;
 }
 
 async function callWyzieJson<T>(
   endpointPath: string,
   params: Record<string, string>,
   apiKey: string,
-): Promise<{ok: true; data: T} | {ok: false; reason: 'rate_limit' | 'upstream_error'}> {
+): Promise<WyzieCallResult<T>> {
   if (Date.now() < wyzieRateLimitUntil) {
-    return {ok: false, reason: 'rate_limit'};
+    return {
+      ok: false,
+      reason: 'rate_limit',
+      upstreamStatus: 429,
+      detail: 'Limite diário atingido',
+    };
   }
 
   const reqUrl = new URL(`${WYZIE_BASE}${endpointPath}`);
@@ -400,8 +543,18 @@ async function callWyzieJson<T>(
 
     if (res.status === 429) {
       wyzieRateLimitUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
-      await res.body?.cancel().catch(() => {});
-      return {ok: false, reason: 'rate_limit'};
+      const errBody = redactSecret(await res.text().catch(() => ''), apiKey);
+      console.warn('[Cineva Legendas] Wyzie rate limit', {
+        endpoint: endpointPath,
+        status: 429,
+        message: errBody,
+      });
+      return {
+        ok: false,
+        reason: 'rate_limit',
+        upstreamStatus: 429,
+        detail: 'Limite diário atingido',
+      };
     }
 
     if (res.status === 404) {
@@ -410,17 +563,74 @@ async function callWyzieJson<T>(
     }
 
     if (!res.ok) {
-      await res.body?.cancel().catch(() => {});
-      return {ok: false, reason: 'upstream_error'};
+      const errBody = redactSecret(await res.text().catch(() => ''), apiKey);
+      console.warn('[Cineva Legendas] Wyzie HTTP error', {
+        endpoint: endpointPath,
+        status: res.status,
+        language: params.language || 'any',
+        message: errBody,
+      });
+      return {
+        ok: false,
+        reason: 'api_error',
+        upstreamStatus: res.status,
+        detail: formatSubtitleReasonMessage('api_error', res.status),
+      };
     }
 
-    const data = (await res.json().catch(() => null)) as T | null;
-    if (data === null) {
-      return {ok: false, reason: 'upstream_error'};
+    const rawText = await res.text();
+    let parsed: unknown = null;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      console.warn('[Cineva Legendas] Wyzie invalid JSON', {
+        endpoint: endpointPath,
+        status: res.status,
+        message: redactSecret(rawText, apiKey),
+      });
+      return {
+        ok: false,
+        reason: 'api_error',
+        upstreamStatus: res.status,
+        detail: 'Resposta inválida da API',
+      };
     }
-    return {ok: true, data};
-  } catch {
-    return {ok: false, reason: 'upstream_error'};
+
+    // Surface API-level error objects returned with HTTP 200
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      typeof (parsed as {error?: unknown}).error === 'string'
+    ) {
+      const errMsg = redactSecret(String((parsed as {error: string}).error), apiKey);
+      console.warn('[Cineva Legendas] Wyzie payload error', {
+        endpoint: endpointPath,
+        status: res.status,
+        message: errMsg,
+      });
+      return {
+        ok: false,
+        reason: 'api_error',
+        upstreamStatus: res.status,
+        detail: errMsg ? errMsg.slice(0, 48) : 'Erro retornado pela API',
+      };
+    }
+
+    return {ok: true, data: parsed as T};
+  } catch (err) {
+    const isTimeout = err instanceof Error && /timeout|abort/i.test(err.message);
+    console.warn('[Cineva Legendas] Wyzie fetch failure', {
+      endpoint: endpointPath,
+      language: params.language || 'any',
+      timeout: isTimeout,
+      message: err instanceof Error ? redactSecret(err.message, apiKey) : 'network_error',
+    });
+    return {
+      ok: false,
+      reason: isTimeout ? 'timeout' : 'api_error',
+      detail: isTimeout ? 'Tempo esgotado na API' : 'Falha ao conectar à API',
+    };
   }
 }
 
@@ -429,8 +639,8 @@ function rankSubtitleCandidates(subs: WyzieRawSubtitle[]): WyzieRawSubtitle[] {
   return [...valid].sort((a, b) => {
     const score = (item: WyzieRawSubtitle): number => {
       const isAi = Boolean(item.ai) || Boolean(item.url && /\/translate\b/i.test(item.url));
-      const ptBr = isPtBrCode(item.language);
-      const ptAny = isPortugueseCode(item.language);
+      const ptBr = isPtBrSubtitle(item);
+      const ptAny = isPortugueseSubtitle(item);
       let s = 0;
       if (!isAi) s += 100;
       if (ptBr) s += 50;
@@ -468,7 +678,6 @@ async function buildSubtitleTracks(
     }
 
     const isAi = Boolean(sub.ai) || /\/translate\b/i.test(safeUrl.pathname);
-    // Keep target language set on AI translation endpoints when missing
     if (isAi && !safeUrl.searchParams.has('target') && !safeUrl.searchParams.has('language')) {
       safeUrl.searchParams.set('target', targetLanguage);
     }
@@ -481,7 +690,7 @@ async function buildSubtitleTracks(
     } satisfies SubtitleProxyTokenPayload);
 
     tracks.push({
-      id: `${sub.id ?? i}-${lang}${isAi ? '-ai' : ''}`,
+      id: `${sub.id ?? i}-${normalizeLangCode(lang) || 'pt'}${isAi ? '-ai' : ''}`,
       label: formatTrackLabel(sub, i, limited.length),
       language: lang,
       url: `/api/legendas/vtt?st=${encodeURIComponent(token)}`,
@@ -515,7 +724,7 @@ function pickBestTranslationRow(subs: WyzieRawSubtitle[]): WyzieRawSubtitle[] {
       isAllowedWyzieUrl(s.url),
   );
   if (aiRows.length === 0) return [];
-  const ptOrAuto = aiRows.filter((s) => !s.language || isPortugueseCode(s.language));
+  const ptOrAuto = aiRows.filter((s) => !s.language || isPortugueseSubtitle(s));
   return (ptOrAuto.length > 0 ? ptOrAuto : aiRows).slice(0, 3);
 }
 
@@ -590,8 +799,7 @@ async function handleSubtitleVttProxy(
     });
   }
 
-  // Deterministic edge cache key based on URL without ephemeral ordering issues
-  const cacheKey = `vtt:${allowedUrl.hostname}${allowedUrl.pathname}${allowedUrl.search}`;
+  const cacheKey = `vtt-v2:${allowedUrl.hostname}${allowedUrl.pathname}${allowedUrl.search}`;
   const cachedVtt = await readCacheText(cacheKey);
   if (cachedVtt) {
     return new Response(cachedVtt, {
@@ -604,14 +812,12 @@ async function handleSubtitleVttProxy(
     });
   }
 
-  // Re-attach API key strictly server-side if required by the endpoint
   const fetchUrl = ensureVttFormatOnUrl(allowedUrl);
   const headers: Record<string, string> = {
     Accept: 'text/vtt, text/plain, */*',
   };
   if (env.WYZIE_API_KEY) {
     headers['X-API-Key'] = env.WYZIE_API_KEY;
-    // Only append key query param on Wyzie translate endpoints that lack a tk token
     if (/\/translate\b/i.test(fetchUrl.pathname) && !fetchUrl.searchParams.has('tk')) {
       fetchUrl.searchParams.set('key', env.WYZIE_API_KEY);
     }
@@ -636,7 +842,13 @@ async function handleSubtitleVttProxy(
     }
 
     if (!upstream || !upstream.ok) {
-      await upstream?.body?.cancel().catch(() => {});
+      if (upstream) {
+        console.warn('[Cineva Legendas] VTT download error', {
+          status: upstream.status,
+          host: currentUrl.hostname,
+        });
+        await upstream.body?.cancel().catch(() => {});
+      }
       return new Response('WEBVTT\n\n', {
         status: 404,
         headers: {'Content-Type': 'text/vtt; charset=utf-8', 'Cache-Control': 'no-store'},
@@ -678,7 +890,10 @@ async function handleSubtitleVttProxy(
         'X-Cineva-Subtitle-Cache': 'MISS',
       },
     });
-  } catch {
+  } catch (err) {
+    console.warn('[Cineva Legendas] VTT proxy failed', {
+      message: err instanceof Error ? redactSecret(err.message, env.WYZIE_API_KEY) : 'network_error',
+    });
     return new Response('WEBVTT\n\n', {
       status: 404,
       headers: {'Content-Type': 'text/vtt; charset=utf-8', 'Cache-Control': 'no-store'},
@@ -706,6 +921,7 @@ export async function handleSubtitlesSearchRequest(
         ok: false,
         tracks: [],
         reason: 'missing_key',
+        detail: formatSubtitleReasonMessage('missing_key'),
       } satisfies SubtitlesSearchResponse,
       200,
     );
@@ -713,19 +929,65 @@ export async function handleSubtitlesSearchRequest(
 
   const language = normalizeLanguageParam(url.searchParams.get('language'));
   const scope = (url.searchParams.get('scope') || '').trim().toLowerCase();
-  const season = normalizePositiveInt(url.searchParams.get('season'), true);
-  const episode = normalizePositiveInt(url.searchParams.get('episode'), false);
+  const rawSeasonParam = normalizePositiveInt(url.searchParams.get('season'), true);
+  const rawEpisodeParam = normalizePositiveInt(url.searchParams.get('episode'), false);
   const rawType = (url.searchParams.get('type') || '').trim().toLowerCase();
+  const rawTitle = (url.searchParams.get('title') || '').trim();
+  const rawOriginalTitle = (url.searchParams.get('originalTitle') || '').trim();
+  const rawEpisodeTitle = (url.searchParams.get('episodeTitle') || '').trim();
   const mediaType: 'movie' | 'series' =
-    rawType === 'series' || season !== undefined || episode !== undefined ? 'series' : 'movie';
+    rawType === 'series' || rawSeasonParam !== undefined || rawEpisodeParam !== undefined
+      ? 'series'
+      : 'movie';
+
+  // Use list-provided season/episode first; otherwise extract from S01E02 / 1x02 / T1 E2 / Temporada X Episódio Y
+  const parsedEp = resolveEffectiveSeasonEpisode({
+    seasonNumber: rawSeasonParam,
+    episodeNumber: rawEpisodeParam,
+    texts: [rawEpisodeTitle, rawTitle],
+  });
+  const season = parsedEp.season ?? rawSeasonParam;
+  const episode = parsedEp.episode ?? rawEpisodeParam;
+
+  if (mediaType === 'series' && scope !== 'season' && (season === undefined || episode === undefined)) {
+    return jsonResponse(
+      {
+        ok: false,
+        season,
+        episode,
+        language,
+        tracks: [],
+        reason: 'missing_episode',
+        detail: formatSubtitleReasonMessage('missing_episode'),
+      } satisfies SubtitlesSearchResponse,
+      200,
+    );
+  }
+
+  if (scope === 'season' && season === undefined) {
+    return jsonResponse(
+      {
+        ok: false,
+        language,
+        episodes: {},
+        reason: 'missing_episode',
+        detail: formatSubtitleReasonMessage('missing_episode'),
+      } satisfies SeasonSubtitlesResponse,
+      200,
+    );
+  }
 
   let mediaId =
     normalizeExternalMediaId(url.searchParams.get('id')) ||
     normalizeExternalMediaId(url.searchParams.get('imdbId')) ||
     normalizeExternalMediaId(url.searchParams.get('tmdbId'));
 
-  let lookupTitle = (url.searchParams.get('title') || '').trim();
-  let lookupYear = normalizeYear(url.searchParams.get('year'));
+  let lookupTitle = rawTitle;
+  let lookupOriginalTitle = rawOriginalTitle;
+  let lookupYear =
+    extractYearFromText(url.searchParams.get('year')) ||
+    extractYearFromText(rawTitle) ||
+    extractYearFromText(rawOriginalTitle);
   const itemId = (url.searchParams.get('itemId') || '').trim();
 
   if (!mediaId && itemId && helpers.resolveExternalIds) {
@@ -734,20 +996,24 @@ export async function handleSubtitlesSearchRequest(
       .catch(() => null);
     if (resolvedFromSession) {
       mediaId =
-        normalizeExternalMediaId(resolvedFromSession.imdbId || null) ||
-        normalizeExternalMediaId(resolvedFromSession.tmdbId || null);
+        normalizeExternalMediaId(resolvedFromSession.imdbId) ||
+        normalizeExternalMediaId(resolvedFromSession.tmdbId);
       if (!lookupTitle && resolvedFromSession.title) {
         lookupTitle = resolvedFromSession.title.trim();
       }
+      if (!lookupOriginalTitle && resolvedFromSession.originalTitle) {
+        lookupOriginalTitle = resolvedFromSession.originalTitle.trim();
+      }
       if (!lookupYear && resolvedFromSession.year) {
-        lookupYear = normalizeYear(resolvedFromSession.year);
+        lookupYear = extractYearFromText(resolvedFromSession.year);
       }
     }
   }
 
-  if (!mediaId && lookupTitle && env.TMDB_API_KEY?.trim()) {
-    mediaId = await resolveTmdbIdByTitle(
+  if (!mediaId && (lookupTitle || lookupOriginalTitle) && env.TMDB_API_KEY?.trim()) {
+    mediaId = await resolveExternalIdByTitle(
       lookupTitle,
+      lookupOriginalTitle || undefined,
       mediaType,
       lookupYear,
       env.TMDB_API_KEY.trim(),
@@ -757,18 +1023,21 @@ export async function handleSubtitlesSearchRequest(
   if (!mediaId) {
     return jsonResponse(
       {
-        ok: true,
+        ok: false,
+        season,
+        episode,
+        language,
         tracks: [],
-        reason: 'not_found',
+        reason: 'unidentified_title',
+        detail: formatSubtitleReasonMessage('unidentified_title'),
       } satisfies SubtitlesSearchResponse,
       200,
-      3600,
     );
   }
 
   // Whole-season batch lookup via https://sub.wyzie.io/search/season
   if (scope === 'season' && season !== undefined) {
-    const seasonCacheKey = `season:${mediaId}:s${season}:${language.toLowerCase()}`;
+    const seasonCacheKey = `season-v2:${mediaId}:s${season}:${language.toLowerCase()}`;
     const cachedSeason = await readCacheJson<SeasonSubtitlesResponse>(seasonCacheKey);
     if (cachedSeason) {
       return jsonResponse({...cachedSeason, cached: true}, 200, 3600);
@@ -793,6 +1062,8 @@ export async function handleSubtitlesSearchRequest(
           language,
           episodes: {},
           reason: seasonRes.reason,
+          upstreamStatus: seasonRes.upstreamStatus,
+          detail: seasonRes.detail,
         } satisfies SeasonSubtitlesResponse,
         200,
       );
@@ -815,7 +1086,8 @@ export async function handleSubtitlesSearchRequest(
       season,
       language,
       episodes: episodesMap,
-      reason: hasAny ? undefined : 'not_found',
+      reason: hasAny ? undefined : 'no_pt_subtitle',
+      detail: hasAny ? undefined : formatSubtitleReasonMessage('no_pt_subtitle'),
     };
 
     await writeCacheJson(
@@ -827,7 +1099,7 @@ export async function handleSubtitlesSearchRequest(
   }
 
   // Single movie or episode lookup via https://sub.wyzie.io/search
-  const itemCacheKey = `item:${mediaId}:s${season ?? ''}:e${episode ?? ''}:${language.toLowerCase()}`;
+  const itemCacheKey = `item-v2:${mediaId}:s${season ?? ''}:e${episode ?? ''}:${language.toLowerCase()}`;
   const cachedItem = await readCacheJson<SubtitlesSearchResponse>(itemCacheKey);
   if (cachedItem) {
     return jsonResponse({...cachedItem, cached: true}, 200, 3600);
@@ -842,6 +1114,7 @@ export async function handleSubtitlesSearchRequest(
     baseParams.episode = String(episode);
   }
 
+  // Step 1: language=pt-BR (or requested language)
   const primaryRes = await callWyzieJson<unknown>('/search', baseParams, apiKey);
   if (!primaryRes.ok) {
     return jsonResponse(
@@ -853,16 +1126,27 @@ export async function handleSubtitlesSearchRequest(
         language,
         tracks: [],
         reason: primaryRes.reason,
+        upstreamStatus: primaryRes.upstreamStatus,
+        detail: primaryRes.detail,
       } satisfies SubtitlesSearchResponse,
       200,
     );
   }
 
-  let rawSubs = normalizeWyzieSearchPayload(primaryRes.data);
-  let tracks = await buildSubtitleTracks(rawSubs, helpers, apiKey, language);
+  let tracks = await buildSubtitleTracks(
+    normalizeWyzieSearchPayload(primaryRes.data),
+    helpers,
+    apiKey,
+    language,
+  );
+  let fallbackError: {
+    reason: SubtitleFailureReason;
+    upstreamStatus?: number;
+    detail: string;
+  } | null = null;
 
-  // Fallback 1: if pt-BR returned nothing, try general Portuguese ("pt") or any AI translation row
-  if (tracks.length === 0 && language.toLowerCase() === 'pt-br') {
+  // Step 2: if pt-BR returned empty, try language=pt
+  if (tracks.length === 0 && normalizeLangCode(language) === 'pt-br') {
     const ptParams: Record<string, string> = {
       id: mediaId,
       language: 'pt',
@@ -874,13 +1158,23 @@ export async function handleSubtitlesSearchRequest(
 
     const ptRes = await callWyzieJson<unknown>('/search', ptParams, apiKey);
     if (ptRes.ok) {
-      rawSubs = normalizeWyzieSearchPayload(ptRes.data);
-      tracks = await buildSubtitleTracks(rawSubs, helpers, apiKey, language);
+      tracks = await buildSubtitleTracks(
+        normalizeWyzieSearchPayload(ptRes.data),
+        helpers,
+        apiKey,
+        language,
+      );
+    } else {
+      fallbackError = {
+        reason: ptRes.reason,
+        upstreamStatus: ptRes.upstreamStatus,
+        detail: ptRes.detail,
+      };
     }
   }
 
-  // Fallback 2: if still empty, request unfiltered search and pick AI translation rows targeting pt-BR
-  if (tracks.length === 0) {
+  // Step 3: unfiltered search — accept pt-BR/pt/por/pob first, then Wyzie AI translation rows
+  if (tracks.length === 0 && fallbackError?.reason !== 'rate_limit') {
     const anyParams: Record<string, string> = {id: mediaId};
     if (season !== undefined && episode !== undefined) {
       anyParams.season = String(season);
@@ -889,12 +1183,39 @@ export async function handleSubtitlesSearchRequest(
     const anyRes = await callWyzieJson<unknown>('/search', anyParams, apiKey);
     if (anyRes.ok) {
       const anySubs = normalizeWyzieSearchPayload(anyRes.data);
-      const ptMatches = anySubs.filter((s) => isPortugueseCode(s.language));
+      const ptMatches = anySubs.filter((s) => isPortugueseSubtitle(s));
       const aiFallbacks = ptMatches.length > 0 ? ptMatches : pickBestTranslationRow(anySubs);
       if (aiFallbacks.length > 0) {
         tracks = await buildSubtitleTracks(aiFallbacks, helpers, apiKey, language);
       }
+      if (tracks.length > 0) {
+        fallbackError = null;
+      }
+    } else if (!fallbackError) {
+      fallbackError = {
+        reason: anyRes.reason,
+        upstreamStatus: anyRes.upstreamStatus,
+        detail: anyRes.detail,
+      };
     }
+  }
+
+  // Never mask an API error or rate limit as "Sem legenda em português"
+  if (tracks.length === 0 && fallbackError) {
+    return jsonResponse(
+      {
+        ok: false,
+        id: mediaId,
+        season,
+        episode,
+        language,
+        tracks: [],
+        reason: fallbackError.reason,
+        upstreamStatus: fallbackError.upstreamStatus,
+        detail: fallbackError.detail,
+      } satisfies SubtitlesSearchResponse,
+      200,
+    );
   }
 
   const responsePayload: SubtitlesSearchResponse = {
@@ -904,7 +1225,8 @@ export async function handleSubtitlesSearchRequest(
     episode,
     language,
     tracks,
-    reason: tracks.length > 0 ? undefined : 'not_found',
+    reason: tracks.length > 0 ? undefined : 'no_pt_subtitle',
+    detail: tracks.length > 0 ? undefined : formatSubtitleReasonMessage('no_pt_subtitle'),
   };
 
   await writeCacheJson(

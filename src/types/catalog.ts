@@ -25,6 +25,7 @@ export interface MediaItem {
   channelNumber?: number;
   imdbId?: string;
   tmdbId?: string;
+  originalTitle?: string;
   isDemo?: boolean;
 }
 
@@ -158,6 +159,17 @@ export interface SubtitleTrack {
   source?: string;
 }
 
+export type SubtitleFailureReason =
+  | 'missing_key'
+  | 'unidentified_title'
+  | 'missing_episode'
+  | 'no_pt_subtitle'
+  | 'not_found'
+  | 'rate_limit'
+  | 'timeout'
+  | 'api_error'
+  | 'upstream_error';
+
 export interface SubtitlesSearchResponse {
   ok: boolean;
   id?: string;
@@ -166,7 +178,9 @@ export interface SubtitlesSearchResponse {
   language?: string;
   tracks: SubtitleTrack[];
   cached?: boolean;
-  reason?: 'missing_key' | 'not_found' | 'rate_limit' | 'upstream_error';
+  reason?: SubtitleFailureReason;
+  upstreamStatus?: number;
+  detail?: string;
 }
 
 export interface SeasonSubtitlesResponse {
@@ -176,13 +190,16 @@ export interface SeasonSubtitlesResponse {
   language?: string;
   episodes: Record<string, SubtitleTrack[]>;
   cached?: boolean;
-  reason?: 'missing_key' | 'not_found' | 'rate_limit' | 'upstream_error';
+  reason?: SubtitleFailureReason;
+  upstreamStatus?: number;
+  detail?: string;
 }
 
 export interface PlayerTarget {
   mediaType: MediaType;
   id: string;
   title: string;
+  originalTitle?: string;
   subtitle?: string;
   poster: string;
   banner: string;

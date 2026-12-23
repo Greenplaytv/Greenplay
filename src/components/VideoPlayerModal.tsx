@@ -33,6 +33,10 @@ import type {
   SubtitleTrack,
   SubtitlesSearchResponse,
 } from '../types/catalog';
+import {
+  formatSubtitleReasonMessage,
+  resolveEffectiveSeasonEpisode,
+} from '../utils/subtitleParsing';
 
 // Keep mpegts.js internal console noise suppressed and never log raw stream URLs
 mpegts.LoggingControl.applyConfig({
@@ -94,6 +98,8 @@ interface VideoPlayerModalProps {
       season?: number;
       episode?: number;
       title?: string;
+      originalTitle?: string;
+      episodeTitle?: string;
       year?: string;
       language?: string;
     },
@@ -107,6 +113,7 @@ interface VideoPlayerModalProps {
       tmdbId?: string;
       season: number;
       title?: string;
+      originalTitle?: string;
       year?: string;
       language?: string;
     },
@@ -386,13 +393,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [subtitleTracks, setSubtitleTracks] = useState<SubtitleTrack[]>([]);
   const [activeSubtitleId, setActiveSubtitleId] = useState<string | null>(null);
   const [subtitleStatus, setSubtitleStatus] = useState<'idle' | 'loading' | 'ready' | 'empty'>('idle');
+  const [subtitleMessage, setSubtitleMessage] = useState<string | null>(null);
   const subtitleTrackRef = useRef<HTMLTrackElement | null>(null);
   const [introSkipped, setIntroSkipped] = useState(false);
   const [attemptSeed, setAttemptSeed] = useState(0);
 
   const controlsTimerRef = useRef<number | null>(null);
   const targetIdentityKey = `${target.mediaType}:${target.id}:${target.episodeId || ''}:${target.streamUrl || ''}`;
-  const subtitleIdentityKey = `${target.mediaType}:${target.id}:${target.seriesId || ''}:${target.imdbId || ''}:${target.tmdbId || ''}:${target.seasonNumber ?? ''}:${target.episodeNumber ?? ''}:${target.title}:${target.year || ''}`;
+  const subtitleIdentityKey = `${target.mediaType}:${target.id}:${target.seriesId || ''}:${target.imdbId || ''}:${target.tmdbId || ''}:${target.seasonNumber ?? ''}:${target.episodeNumber ?? ''}:${target.title}:${target.originalTitle || ''}:${target.subtitle || ''}:${target.year || ''}`;
 
   // Reset retry and resume tracking only when switching to a different movie/episode/channel
   useEffect(() => {
@@ -1406,6 +1414,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   useEffect(() => {
     setSubtitleTracks([]);
     setActiveSubtitleId(null);
+    setSubtitleMessage(null);
     setShowSubtitleMenu(false);
 
     if (
@@ -1414,16 +1423,29 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       !resolveSubtitlesRef.current
     ) {
       setSubtitleStatus('empty');
+      setSubtitleMessage(
+        target.isDemo ? 'Indisponível no modo demonstração' : 'Sem legenda em português',
+      );
       return;
     }
 
     const mediaType: 'movie' | 'series' = target.mediaType === 'series' ? 'series' : 'movie';
     const itemId = mediaType === 'series' ? target.seriesId || target.id : target.id;
     const externalId = target.imdbId || target.tmdbId;
-    if (!externalId && !itemId && !target.title) {
+    if (!externalId && !itemId && !target.title && !target.originalTitle) {
       setSubtitleStatus('empty');
+      setSubtitleMessage('Título não identificado');
       return;
     }
+
+    const effectiveEp =
+      mediaType === 'series'
+        ? resolveEffectiveSeasonEpisode({
+            seasonNumber: target.seasonNumber,
+            episodeNumber: target.episodeNumber,
+            texts: [target.subtitle, target.title],
+          })
+        : {};
 
     const controller = new AbortController();
     let cancelled = false;
@@ -1432,6 +1454,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     const loadSubtitles = async () => {
       try {
         let tracks: SubtitleTrack[] = [];
+        let failureMessage: string | null = null;
 
         const primaryRes = await resolveSubtitlesRef.current?.(
           {
@@ -1440,28 +1463,46 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             id: externalId,
             imdbId: target.imdbId,
             tmdbId: target.tmdbId,
-            season: mediaType === 'series' ? target.seasonNumber : undefined,
-            episode: mediaType === 'series' ? target.episodeNumber : undefined,
+            season: mediaType === 'series' ? effectiveEp.season : undefined,
+            episode: mediaType === 'series' ? effectiveEp.episode : undefined,
             title: target.title,
+            originalTitle: target.originalTitle,
+            episodeTitle: target.subtitle,
             year: target.year,
             language: 'pt-BR',
           },
           controller.signal,
         );
         if (cancelled) return;
-        if (primaryRes?.ok && Array.isArray(primaryRes.tracks)) {
+        if (primaryRes?.ok && Array.isArray(primaryRes.tracks) && primaryRes.tracks.length > 0) {
           tracks = primaryRes.tracks;
+        } else if (primaryRes && (!primaryRes.ok || primaryRes.reason)) {
+          failureMessage = formatSubtitleReasonMessage(
+            primaryRes.reason,
+            primaryRes.upstreamStatus,
+            primaryRes.detail,
+          );
         }
 
-        // Fall back to whole-season batch endpoint when episode search has no direct match
+        // Fall back to whole-season batch endpoint only when episode search was a genuine miss
+        const skipSeasonFallback =
+          primaryRes?.reason === 'missing_key' ||
+          primaryRes?.reason === 'rate_limit' ||
+          primaryRes?.reason === 'unidentified_title' ||
+          primaryRes?.reason === 'missing_episode' ||
+          primaryRes?.reason === 'api_error' ||
+          primaryRes?.reason === 'timeout' ||
+          primaryRes?.reason === 'upstream_error';
+
         if (
           tracks.length === 0 &&
+          !skipSeasonFallback &&
           mediaType === 'series' &&
-          target.seasonNumber !== undefined &&
-          target.episodeNumber !== undefined &&
+          effectiveEp.season !== undefined &&
+          effectiveEp.episode !== undefined &&
           resolveSeasonSubtitlesRef.current
         ) {
-          const seasonKey = `${externalId || itemId || target.title}:${target.seasonNumber}`;
+          const seasonKey = `${externalId || itemId || target.title}:${effectiveEp.season}`;
           let seasonMap = seasonSubsCacheRef.current.get(seasonKey);
           if (!seasonMap) {
             const seasonRes = await resolveSeasonSubtitlesRef.current(
@@ -1470,8 +1511,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 id: externalId,
                 imdbId: target.imdbId,
                 tmdbId: target.tmdbId,
-                season: target.seasonNumber,
+                season: effectiveEp.season,
                 title: target.title,
+                originalTitle: target.originalTitle,
                 year: target.year,
                 language: 'pt-BR',
               },
@@ -1481,9 +1523,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             if (seasonRes?.ok && seasonRes.episodes) {
               seasonMap = seasonRes.episodes;
               seasonSubsCacheRef.current.set(seasonKey, seasonMap);
+            } else if (seasonRes && (!seasonRes.ok || seasonRes.reason)) {
+              failureMessage = formatSubtitleReasonMessage(
+                seasonRes.reason,
+                seasonRes.upstreamStatus,
+                seasonRes.detail,
+              );
             }
           }
-          const epTracks = seasonMap?.[String(target.episodeNumber)];
+          const epTracks = seasonMap?.[String(effectiveEp.episode)];
           if (epTracks && epTracks.length > 0) {
             tracks = epTracks;
           }
@@ -1492,16 +1540,20 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         if (cancelled) return;
         if (tracks.length === 0) {
           setSubtitleStatus('empty');
+          setSubtitleMessage(failureMessage || 'Sem legenda em português');
           return;
         }
         setSubtitleTracks(tracks);
+        setSubtitleMessage(null);
         setSubtitleStatus('ready');
         if (!userDisabledSubsRef.current) {
           setActiveSubtitleId(tracks[0].id);
         }
-      } catch {
+      } catch (err) {
         if (!cancelled) {
+          const errMsg = err instanceof Error ? err.message.trim() : '';
           setSubtitleStatus('empty');
+          setSubtitleMessage(errMsg || 'Erro ao consultar legendas');
         }
       }
     };
@@ -1523,6 +1575,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     target.seasonNumber,
     target.episodeNumber,
     target.title,
+    target.originalTitle,
+    target.subtitle,
     target.year,
   ]);
 
@@ -1965,7 +2019,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
                       {subtitleStatus !== 'loading' && subtitleTracks.length === 0 && (
                         <div className="px-2.5 py-2.5 text-xs text-[#A7B3AB]">
-                          Nenhuma legenda encontrada
+                          {subtitleMessage || 'Sem legenda em português'}
                         </div>
                       )}
 
