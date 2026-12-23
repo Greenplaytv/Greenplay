@@ -19,6 +19,10 @@ interface SubtitleProxyTokenPayload {
 interface SubtitleTokenHelpers {
   encryptToken: (payload: object) => Promise<string>;
   decryptToken: <T extends {exp?: number}>(token: string) => Promise<T | null>;
+  resolveExternalIds?: (
+    itemId: string,
+    mediaType: 'movie' | 'series',
+  ) => Promise<{imdbId?: string; tmdbId?: string; title?: string; year?: string} | null>;
 }
 
 interface WyzieRawSubtitle {
@@ -720,17 +724,34 @@ export async function handleSubtitlesSearchRequest(
     normalizeExternalMediaId(url.searchParams.get('imdbId')) ||
     normalizeExternalMediaId(url.searchParams.get('tmdbId'));
 
-  if (!mediaId) {
-    const title = (url.searchParams.get('title') || '').trim();
-    const year = normalizeYear(url.searchParams.get('year'));
-    if (title && env.TMDB_API_KEY?.trim()) {
-      mediaId = await resolveTmdbIdByTitle(
-        title,
-        mediaType,
-        year,
-        env.TMDB_API_KEY.trim(),
-      );
+  let lookupTitle = (url.searchParams.get('title') || '').trim();
+  let lookupYear = normalizeYear(url.searchParams.get('year'));
+  const itemId = (url.searchParams.get('itemId') || '').trim();
+
+  if (!mediaId && itemId && helpers.resolveExternalIds) {
+    const resolvedFromSession = await helpers
+      .resolveExternalIds(itemId, mediaType)
+      .catch(() => null);
+    if (resolvedFromSession) {
+      mediaId =
+        normalizeExternalMediaId(resolvedFromSession.imdbId || null) ||
+        normalizeExternalMediaId(resolvedFromSession.tmdbId || null);
+      if (!lookupTitle && resolvedFromSession.title) {
+        lookupTitle = resolvedFromSession.title.trim();
+      }
+      if (!lookupYear && resolvedFromSession.year) {
+        lookupYear = normalizeYear(resolvedFromSession.year);
+      }
     }
+  }
+
+  if (!mediaId && lookupTitle && env.TMDB_API_KEY?.trim()) {
+    mediaId = await resolveTmdbIdByTitle(
+      lookupTitle,
+      mediaType,
+      lookupYear,
+      env.TMDB_API_KEY.trim(),
+    );
   }
 
   if (!mediaId) {

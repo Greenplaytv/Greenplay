@@ -60,6 +60,8 @@ interface RawCatalogItem {
   channelNumber?: number;
   containerExt?: string;
   rawStreamUrl?: string;
+  imdbId?: string;
+  tmdbId?: string;
 }
 
 interface RawTypeCatalog {
@@ -1509,6 +1511,8 @@ async function materializeMediaItem(
     year: raw.year,
     rating: raw.rating,
     channelNumber: raw.channelNumber,
+    imdbId: raw.imdbId,
+    tmdbId: raw.tmdbId,
   };
 
   if (includeDirectStream && raw.rawStreamUrl) {
@@ -1825,6 +1829,8 @@ function mapXtreamRawList(
       rating: ratingVal && ratingVal !== '0' ? ratingVal : undefined,
       channelNumber: type === 'live' ? Number(raw.num || idx + 1) : undefined,
       containerExt,
+      imdbId: extractOptionalImdbId(raw.imdb_id, raw.imdb),
+      tmdbId: extractOptionalTmdbId(raw.tmdb_id, raw.tmdb),
     };
   });
 }
@@ -3018,9 +3024,68 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
 
     // Automatic Portuguese subtitles via Wyzie Subs (authenticated so quota stays protected)
     if (pathname === '/api/legendas' && method === 'GET') {
+      const scopeHash = await getSessionScopeHash(session);
       return handleSubtitlesSearchRequest(url, env, {
         encryptToken: (payload) => encryptToken(payload, env),
         decryptToken: (token) => decryptToken(token, env),
+        resolveExternalIds: async (itemId, mediaType) => {
+          if (session.mode !== 'xtream' || !itemId || !/^[a-zA-Z0-9_-]{1,64}$/.test(itemId)) {
+            return null;
+          }
+          const idCacheKey = `extids-${scopeHash}-${mediaType}-${itemId}`;
+          const cachedIds = await getCachedJson<{
+            imdbId?: string;
+            tmdbId?: string;
+            title?: string;
+            year?: string;
+          }>(idCacheKey);
+          if (cachedIds) return cachedIds;
+
+          try {
+            if (mediaType === 'series') {
+              const serRes = await xtreamCall<{info?: Record<string, unknown>}>(
+                session,
+                'get_series_info',
+                {series_id: itemId},
+              );
+              const info = serRes?.info || {};
+              const result = {
+                imdbId: extractOptionalImdbId(info.imdb_id, info.imdb),
+                tmdbId: extractOptionalTmdbId(info.tmdb_id, info.tmdb),
+                title: typeof info.name === 'string' ? info.name.trim() : undefined,
+                year: extractYear(info.releaseDate || info.releasedate),
+              };
+              await setCachedJson(idCacheKey, result);
+              return result;
+            }
+            const vodRes = await xtreamCall<{
+              info?: Record<string, unknown>;
+              movie_data?: Record<string, unknown>;
+            }>(session, 'get_vod_info', {vod_id: itemId});
+            const info = vodRes?.info || {};
+            const movieData = vodRes?.movie_data || {};
+            const result = {
+              imdbId: extractOptionalImdbId(
+                info.imdb_id,
+                info.imdb,
+                movieData.imdb_id,
+                movieData.imdb,
+              ),
+              tmdbId: extractOptionalTmdbId(
+                info.tmdb_id,
+                info.tmdb,
+                movieData.tmdb_id,
+                movieData.tmdb,
+              ),
+              title: String(movieData.name || info.name || '').trim() || undefined,
+              year: extractYear(info.releasedate || info.releaseDate),
+            };
+            await setCachedJson(idCacheKey, result);
+            return result;
+          } catch {
+            return null;
+          }
+        },
       });
     }
 
@@ -3355,8 +3420,8 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
               categoryId: String(movieData.category_id || baseRaw?.categoryId || ''),
               categoryName: baseRaw?.categoryName,
               rating: info.rating ? String(info.rating) : baseRaw?.rating,
-              imdbId: extractOptionalImdbId(info.imdb_id, movieData.imdb_id),
-              tmdbId: extractOptionalTmdbId(info.tmdb_id, info.tmdb, movieData.tmdb_id),
+              imdbId: extractOptionalImdbId(info.imdb_id, info.imdb, movieData.imdb_id, movieData.imdb, baseRaw?.imdbId),
+              tmdbId: extractOptionalTmdbId(info.tmdb_id, info.tmdb, movieData.tmdb_id, movieData.tmdb, baseRaw?.tmdbId),
               streamUrl: proxiedMovieUrl,
               streamFormat: direct?.streamFormat,
             };
@@ -3509,8 +3574,8 @@ export async function handleApiRequest(request: Request, env: WorkerEnv): Promis
               categoryId: String(info.category_id || baseRaw?.categoryId || ''),
               categoryName: baseRaw?.categoryName,
               rating: info.rating ? String(info.rating) : baseRaw?.rating,
-              imdbId: extractOptionalImdbId(info.imdb_id),
-              tmdbId: extractOptionalTmdbId(info.tmdb_id, info.tmdb),
+              imdbId: extractOptionalImdbId(info.imdb_id, info.imdb, baseRaw?.imdbId),
+              tmdbId: extractOptionalTmdbId(info.tmdb_id, info.tmdb, baseRaw?.tmdbId),
               seasons,
             };
 

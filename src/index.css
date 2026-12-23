@@ -256,15 +256,27 @@
 
 /* Clean, high-contrast WebVTT subtitle cue styling */
 video::cue {
-  background-color: rgba(5, 8, 7, 0.78);
+  background-color: rgba(5, 8, 7, 0.8);
   color: #f5f7f5;
   font-family: var(--font-sans);
-  font-size: clamp(0.95rem, 2.2vw, 1.35rem);
-  font-weight: 500;
-  line-height: 1.4;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9);
+  font-size: clamp(1rem, 3.2vw, 1.45rem);
+  font-weight: 600;
+  line-height: 1.42;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.95);
   border-radius: 4px;
-  padding: 2px 6px;
+  padding: 2px 8px;
+}
+
+:fullscreen video::cue,
+:-webkit-full-screen video::cue {
+  font-size: clamp(1.1rem, 2.8vw, 1.75rem);
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  video::cue {
+    font-size: clamp(0.95rem, 2.4vw, 1.2rem);
+    line-height: 1.35;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

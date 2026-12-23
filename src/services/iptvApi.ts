@@ -357,6 +357,7 @@ export async function fetchOwnerLivePlaylist(): Promise<{
 export async function fetchSubtitles(
   params: {
     type: 'movie' | 'series';
+    itemId?: string;
     id?: string;
     imdbId?: string;
     tmdbId?: string;
@@ -371,6 +372,7 @@ export async function fetchSubtitles(
   const search = new URLSearchParams();
   search.set('type', params.type);
   search.set('language', params.language || 'pt-BR');
+  if (params.itemId) search.set('itemId', params.itemId);
   if (params.id) search.set('id', params.id);
   if (params.imdbId) search.set('imdbId', params.imdbId);
   if (params.tmdbId) search.set('tmdbId', params.tmdbId);
@@ -386,6 +388,7 @@ export async function fetchSubtitles(
 
 export async function fetchSeasonSubtitles(
   params: {
+    itemId?: string;
     id?: string;
     imdbId?: string;
     tmdbId?: string;
@@ -401,6 +404,7 @@ export async function fetchSeasonSubtitles(
   search.set('scope', 'season');
   search.set('season', String(params.season));
   search.set('language', params.language || 'pt-BR');
+  if (params.itemId) search.set('itemId', params.itemId);
   if (params.id) search.set('id', params.id);
   if (params.imdbId) search.set('imdbId', params.imdbId);
   if (params.tmdbId) search.set('tmdbId', params.tmdbId);

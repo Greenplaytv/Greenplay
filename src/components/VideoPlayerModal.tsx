@@ -87,6 +87,7 @@ interface VideoPlayerModalProps {
   resolveSubtitles?: (
     params: {
       type: 'movie' | 'series';
+      itemId?: string;
       id?: string;
       imdbId?: string;
       tmdbId?: string;
@@ -100,6 +101,7 @@ interface VideoPlayerModalProps {
   ) => Promise<SubtitlesSearchResponse>;
   resolveSeasonSubtitles?: (
     params: {
+      itemId?: string;
       id?: string;
       imdbId?: string;
       tmdbId?: string;
@@ -383,12 +385,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [showSubtitleMenu, setShowSubtitleMenu] = useState(false);
   const [subtitleTracks, setSubtitleTracks] = useState<SubtitleTrack[]>([]);
   const [activeSubtitleId, setActiveSubtitleId] = useState<string | null>(null);
+  const [subtitleStatus, setSubtitleStatus] = useState<'idle' | 'loading' | 'ready' | 'empty'>('idle');
+  const subtitleTrackRef = useRef<HTMLTrackElement | null>(null);
   const [introSkipped, setIntroSkipped] = useState(false);
   const [attemptSeed, setAttemptSeed] = useState(0);
 
   const controlsTimerRef = useRef<number | null>(null);
   const targetIdentityKey = `${target.mediaType}:${target.id}:${target.episodeId || ''}:${target.streamUrl || ''}`;
-  const subtitleIdentityKey = `${target.mediaType}:${target.id}:${target.imdbId || ''}:${target.tmdbId || ''}:${target.seasonNumber ?? ''}:${target.episodeNumber ?? ''}:${target.title}:${target.year || ''}`;
+  const subtitleIdentityKey = `${target.mediaType}:${target.id}:${target.seriesId || ''}:${target.imdbId || ''}:${target.tmdbId || ''}:${target.seasonNumber ?? ''}:${target.episodeNumber ?? ''}:${target.title}:${target.year || ''}`;
 
   // Reset retry and resume tracking only when switching to a different movie/episode/channel
   useEffect(() => {
@@ -1409,17 +1413,21 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       target.isDemo ||
       !resolveSubtitlesRef.current
     ) {
+      setSubtitleStatus('empty');
       return;
     }
 
     const mediaType: 'movie' | 'series' = target.mediaType === 'series' ? 'series' : 'movie';
+    const itemId = mediaType === 'series' ? target.seriesId || target.id : target.id;
     const externalId = target.imdbId || target.tmdbId;
-    if (!externalId && !target.title) {
+    if (!externalId && !itemId && !target.title) {
+      setSubtitleStatus('empty');
       return;
     }
 
     const controller = new AbortController();
     let cancelled = false;
+    setSubtitleStatus('loading');
 
     const loadSubtitles = async () => {
       try {
@@ -1428,6 +1436,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         const primaryRes = await resolveSubtitlesRef.current?.(
           {
             type: mediaType,
+            itemId,
             id: externalId,
             imdbId: target.imdbId,
             tmdbId: target.tmdbId,
@@ -1452,11 +1461,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           target.episodeNumber !== undefined &&
           resolveSeasonSubtitlesRef.current
         ) {
-          const seasonKey = `${externalId || target.title}:${target.seasonNumber}`;
+          const seasonKey = `${externalId || itemId || target.title}:${target.seasonNumber}`;
           let seasonMap = seasonSubsCacheRef.current.get(seasonKey);
           if (!seasonMap) {
             const seasonRes = await resolveSeasonSubtitlesRef.current(
               {
+                itemId,
                 id: externalId,
                 imdbId: target.imdbId,
                 tmdbId: target.tmdbId,
@@ -1479,13 +1489,20 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           }
         }
 
-        if (cancelled || tracks.length === 0) return;
+        if (cancelled) return;
+        if (tracks.length === 0) {
+          setSubtitleStatus('empty');
+          return;
+        }
         setSubtitleTracks(tracks);
+        setSubtitleStatus('ready');
         if (!userDisabledSubsRef.current) {
           setActiveSubtitleId(tracks[0].id);
         }
       } catch {
-        // Silent failure: video playback always continues normally
+        if (!cancelled) {
+          setSubtitleStatus('empty');
+        }
       }
     };
 
@@ -1499,6 +1516,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     subtitleIdentityKey,
     target.mediaType,
     target.isDemo,
+    target.id,
+    target.seriesId,
     target.imdbId,
     target.tmdbId,
     target.seasonNumber,
@@ -1512,38 +1531,54 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     return subtitleTracks.find((t) => t.id === activeSubtitleId) || null;
   }, [subtitleTracks, activeSubtitleId]);
 
-  // Keep native HTML5 TextTrack mode synchronized reliably across mobile & desktop browsers
-  useEffect(() => {
+  const syncTextTracks = useCallback(() => {
     const video = videoRef.current;
     if (!video || !video.textTracks) return;
-    const syncTracks = () => {
-      for (let i = 0; i < video.textTracks.length; i++) {
-        const tt = video.textTracks[i];
-        tt.mode = activeSubtitleTrack && tt.label === activeSubtitleTrack.label ? 'showing' : 'disabled';
+    const trackEl = subtitleTrackRef.current;
+    for (let i = 0; i < video.textTracks.length; i++) {
+      const tt = video.textTracks[i];
+      const matchesActive = Boolean(
+        activeSubtitleTrack &&
+          ((trackEl && tt === trackEl.track) ||
+            tt.label === activeSubtitleTrack.label ||
+            tt.language === activeSubtitleTrack.language),
+      );
+      tt.mode = matchesActive ? 'showing' : 'disabled';
+    }
+    if (activeSubtitleTrack && trackEl?.track) {
+      trackEl.track.mode = 'showing';
+    }
+  }, [activeSubtitleTrack]);
+
+  // Keep native HTML5 TextTrack mode synchronized across load, addtrack, fullscreen & mobile browsers
+  useEffect(() => {
+    const video = videoRef.current;
+    syncTextTracks();
+    const timer1 = window.setTimeout(syncTextTracks, 150);
+    const timer2 = window.setTimeout(syncTextTracks, 600);
+
+    if (video && video.textTracks) {
+      video.textTracks.addEventListener('addtrack', syncTextTracks);
+      video.addEventListener('loadedmetadata', syncTextTracks);
+      video.addEventListener('playing', syncTextTracks);
+    }
+
+    return () => {
+      window.clearTimeout(timer1);
+      window.clearTimeout(timer2);
+      if (video && video.textTracks) {
+        video.textTracks.removeEventListener('addtrack', syncTextTracks);
+        video.removeEventListener('loadedmetadata', syncTextTracks);
+        video.removeEventListener('playing', syncTextTracks);
       }
     };
-    syncTracks();
-    const timer = window.setTimeout(syncTracks, 250);
-    return () => window.clearTimeout(timer);
-  }, [activeSubtitleTrack, subtitleTracks, hasActiveSource]);
+  }, [syncTextTracks, subtitleTracks, hasActiveSource, isFullscreen]);
 
   const handleSubtitleButtonClick = useCallback(() => {
     scheduleHideControls();
-    if (subtitleTracks.length <= 1) {
-      const onlyTrack = subtitleTracks[0];
-      if (!onlyTrack) return;
-      if (activeSubtitleId) {
-        userDisabledSubsRef.current = true;
-        setActiveSubtitleId(null);
-      } else {
-        userDisabledSubsRef.current = false;
-        setActiveSubtitleId(onlyTrack.id);
-      }
-      return;
-    }
     setShowFitMenu(false);
     setShowSubtitleMenu((prev) => !prev);
-  }, [subtitleTracks, activeSubtitleId, scheduleHideControls]);
+  }, [scheduleHideControls]);
 
   const handleSelectSubtitle = useCallback(
     (trackId: string | null) => {
@@ -1688,11 +1723,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             >
               {activeSubtitleTrack && (
                 <track
+                  ref={subtitleTrackRef}
                   key={activeSubtitleTrack.id}
                   kind="subtitles"
                   src={activeSubtitleTrack.url}
                   srcLang={activeSubtitleTrack.language}
                   label={activeSubtitleTrack.label}
+                  onLoad={syncTextTracks}
                   default
                 />
               )}
@@ -1872,39 +1909,33 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 </button>
               )}
 
-              {/* Subtitle Toggle / Picker (Movies & Series when Wyzie returns tracks) */}
-              {target.mediaType !== 'live' && subtitleTracks.length > 0 && (
+              {/* Subtitle Button (CC) — always visible on movies and episodes */}
+              {target.mediaType !== 'live' && (
                 <div className="relative">
                   <button
                     type="button"
                     onClick={handleSubtitleButtonClick}
-                    className={`min-h-[44px] inline-flex items-center gap-2 px-3 rounded-[14px] border backdrop-blur-md text-xs sm:text-sm font-medium transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] ${
+                    className={`min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 rounded-[14px] border backdrop-blur-md text-xs sm:text-sm font-medium transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] ${
                       activeSubtitleTrack || showSubtitleMenu
                         ? 'border-[rgba(var(--cineva-accent-rgb),0.45)] bg-[rgba(var(--cineva-accent-rgb),0.15)] text-[var(--cineva-accent-light)]'
                         : 'border-white/[0.08] bg-white/[0.1] hover:bg-white/[0.2] text-[#F5F7F5]'
                     }`}
-                    aria-label={
-                      subtitleTracks.length > 1
-                        ? 'Escolher legenda'
-                        : activeSubtitleTrack
-                          ? 'Desativar legenda'
-                          : 'Ativar legenda'
-                    }
-                    aria-expanded={subtitleTracks.length > 1 ? showSubtitleMenu : undefined}
-                    aria-pressed={subtitleTracks.length === 1 ? Boolean(activeSubtitleTrack) : undefined}
-                    title="Legendas"
+                    aria-label="Legendas"
+                    aria-expanded={showSubtitleMenu}
+                    aria-haspopup="menu"
+                    title="Legendas (CC)"
                   >
                     <Subtitles className="h-4 w-4 shrink-0" />
-                    <span className="hidden sm:inline">
-                      {activeSubtitleTrack ? 'Legenda' : 'Off'}
+                    <span className="font-mono text-[11px] sm:text-xs font-semibold tracking-wide">
+                      CC
                     </span>
                   </button>
 
-                  {showSubtitleMenu && subtitleTracks.length > 1 && (
+                  {showSubtitleMenu && (
                     <div
-                      className="absolute right-0 bottom-full mb-2.5 w-60 max-h-64 overflow-y-auto rounded-[16px] border border-white/[0.1] bg-[#0A0F0D]/95 backdrop-blur-xl p-1.5 shadow-[0_20px_48px_-12px_rgba(0,0,0,0.9)]"
+                      className="absolute right-0 bottom-full mb-2.5 w-64 max-w-[calc(100vw-2rem)] max-h-[45svh] overflow-y-auto rounded-[16px] border border-white/[0.1] bg-[#0A0F0D]/95 backdrop-blur-xl p-1.5 shadow-[0_20px_48px_-12px_rgba(0,0,0,0.9)]"
                       role="menu"
-                      aria-label="Selecionar legenda"
+                      aria-label="Opções de legenda"
                     >
                       <div className="px-2.5 py-1.5 text-[11px] font-medium text-[#A7B3AB]">
                         Legendas
@@ -1914,17 +1945,30 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                         role="menuitemradio"
                         aria-checked={!activeSubtitleTrack}
                         onClick={() => handleSelectSubtitle(null)}
-                        className={`w-full min-h-[40px] px-2.5 py-2 rounded-[10px] flex items-center justify-between gap-2 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] ${
+                        className={`w-full min-h-[42px] px-2.5 py-2 rounded-[10px] flex items-center justify-between gap-2 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] ${
                           !activeSubtitleTrack
                             ? 'bg-[rgba(var(--cineva-accent-rgb),0.15)] text-[var(--cineva-accent-light)]'
                             : 'text-[#F5F7F5] hover:bg-white/[0.06]'
                         }`}
                       >
-                        <span>Desativar</span>
+                        <span>Desligada</span>
                         {!activeSubtitleTrack && (
                           <Check className="h-3.5 w-3.5 text-[var(--cineva-accent-light)] shrink-0" />
                         )}
                       </button>
+
+                      {subtitleStatus === 'loading' && (
+                        <div className="px-2.5 py-2.5 text-xs text-[#A7B3AB]">
+                          Buscando legendas...
+                        </div>
+                      )}
+
+                      {subtitleStatus !== 'loading' && subtitleTracks.length === 0 && (
+                        <div className="px-2.5 py-2.5 text-xs text-[#A7B3AB]">
+                          Nenhuma legenda encontrada
+                        </div>
+                      )}
+
                       {subtitleTracks.map((track) => {
                         const active = activeSubtitleTrack?.id === track.id;
                         return (
@@ -1934,7 +1978,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                             role="menuitemradio"
                             aria-checked={active}
                             onClick={() => handleSelectSubtitle(track.id)}
-                            className={`w-full min-h-[40px] px-2.5 py-2 rounded-[10px] flex items-center justify-between gap-2 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] ${
+                            className={`w-full min-h-[42px] px-2.5 py-2 rounded-[10px] flex items-center justify-between gap-2 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] ${
                               active
                                 ? 'bg-[rgba(var(--cineva-accent-rgb),0.15)] text-[var(--cineva-accent-light)]'
                                 : 'text-[#F5F7F5] hover:bg-white/[0.06]'
