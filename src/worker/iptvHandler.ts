@@ -21,6 +21,7 @@ import {
 export interface WorkerEnv {
   SESSION_SECRET?: string;
   DEFAULT_LIVE_PLAYLIST_URL?: string;
+  SUBDL_API_KEY?: string;
   WYZIE_API_KEY?: string;
   TMDB_API_KEY?: string;
 }
