@@ -189,6 +189,10 @@ export interface SeasonSubtitlesResponse {
   season?: number;
   language?: string;
   episodes: Record<string, SubtitleTrack[]>;
+  mode?: 'pack' | 'individual' | 'cached';
+  preparedEpisodes?: number[];
+  totalEpisodes?: number;
+  retryAfterSec?: number;
   cached?: boolean;
   reason?: SubtitleFailureReason;
   upstreamStatus?: number;

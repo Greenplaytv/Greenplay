@@ -25,6 +25,7 @@ export function cleanMediaTitle(raw: string): string {
   cleaned = cleaned.replace(/\[[^\]]*\]/g, ' ');
   // Remove parenthetical years and audio/quality tags like (2022), (DUB), (LEG), (HD)
   cleaned = cleaned.replace(/\(\s*(?:19\d{2}|20\d{2})\s*\)/g, ' ');
+  cleaned = cleaned.replace(/\b((?:19|20)\d{2})\b(?:\s+[-|•·/]?\s*\1\b)+/g, '$1');
   cleaned = cleaned.replace(
     /\(\s*(?:dub(?:lado|lada)?|leg(?:endado|endada)?|dual|nacional|4k|uhd|fhd|hd|sd|l|d)\s*\)/gi,
     ' ',

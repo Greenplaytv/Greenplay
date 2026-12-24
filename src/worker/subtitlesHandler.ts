@@ -122,7 +122,8 @@ const TMDB_BASE = 'https://api.themoviedb.org/3';
 const DEFAULT_LANGUAGE = 'pt-BR';
 const FETCH_TIMEOUT_MS = 12000;
 const DOWNLOAD_TIMEOUT_MS = 25000;
-const MAX_ZIP_BYTES = 8 * 1024 * 1024; // 8MB archive safety cap
+const MAX_ZIP_BYTES = 8 * 1024 * 1024; // 8MB single-subtitle archive safety cap
+const MAX_SEASON_PACK_ZIP_BYTES = 12 * 1024 * 1024; // 12MB season pack archive safety cap
 const MAX_VTT_BYTES = 5 * 1024 * 1024; // 5MB extracted/output safety cap
 const MAX_ZIP_ENTRIES = 200;
 const MAX_MEMORY_CACHE_ENTRIES = 200;
@@ -876,6 +877,150 @@ async function extractSubtitleFromZip(
   return null;
 }
 
+function canonicalSubdlLangKey(lang?: string): string {
+  if (isPtBrHint(lang)) return 'pt-br';
+  if (isPortugueseHint(lang)) return 'pt';
+  return normalizeLangCode(lang) || 'pt';
+}
+
+function buildSubdlVttCacheKey(
+  mediaId: string,
+  season: number | undefined,
+  episode: number | undefined,
+  lang?: string,
+): string {
+  return `subdl-vtt-v3:${mediaId}:s${season ?? ''}:e${episode ?? ''}:${canonicalSubdlLangKey(lang)}`;
+}
+
+async function extractEntryBytesFromZip(
+  zipBytes: Uint8Array,
+  chosen: ZipEntry,
+): Promise<Uint8Array | null> {
+  if (chosen.uncompressedSize > MAX_VTT_BYTES) return null;
+  const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength);
+  const lh = chosen.localHeaderOffset;
+  if (lh + 30 > zipBytes.length || view.getUint32(lh, true) !== 0x04034b50) {
+    return null;
+  }
+  const fnameLen = view.getUint16(lh + 26, true);
+  const extraLen = view.getUint16(lh + 28, true);
+  const dataStart = lh + 30 + fnameLen + extraLen;
+  const dataEnd = dataStart + chosen.compressedSize;
+  if (dataStart > zipBytes.length || dataEnd > zipBytes.length) {
+    return null;
+  }
+  const compressedSlice = zipBytes.subarray(dataStart, dataEnd);
+  if (chosen.compressionMethod === 0) {
+    return compressedSlice.byteLength <= MAX_VTT_BYTES ? compressedSlice : null;
+  }
+  if (chosen.compressionMethod === 8) {
+    return decompressDeflateRawCapped(compressedSlice, MAX_VTT_BYTES);
+  }
+  return null;
+}
+
+async function extractAllEpisodesFromZip(
+  zipBytes: Uint8Array,
+  targetSeason: number,
+): Promise<Array<{episode: number; fileName: string; vtt: string; cueCount: number}>> {
+  const entries = parseZipCentralDirectory(zipBytes);
+  const bestByEpisode = new Map<number, {entry: ZipEntry; score: number}>();
+
+  for (const entry of entries) {
+    const baseName = entry.name.toLowerCase().split('/').pop() || entry.name.toLowerCase();
+    const score = scoreZipSubtitleEntry(entry.name, targetSeason, undefined);
+    if (score < 0) continue;
+
+    const parsed = resolveEffectiveSeasonEpisode({texts: [baseName]});
+    if (!parsed.episode || parsed.episode <= 0) continue;
+    if (parsed.season !== undefined && parsed.season !== targetSeason) continue;
+
+    const existing = bestByEpisode.get(parsed.episode);
+    if (!existing || score > existing.score) {
+      bestByEpisode.set(parsed.episode, {entry, score});
+    }
+  }
+
+  const results: Array<{episode: number; fileName: string; vtt: string; cueCount: number}> = [];
+  const sortedEntries = [...bestByEpisode.entries()].sort((a, b) => a[0] - b[0]);
+
+  for (const [episode, {entry}] of sortedEntries) {
+    const fileBytes = await extractEntryBytesFromZip(zipBytes, entry);
+    if (!fileBytes || fileBytes.byteLength === 0) continue;
+    const rawText = decodeSubtitleBytes(fileBytes);
+    if (looksLikeErrorBody(rawText)) continue;
+    const {vtt, cueCount} = convertSubtitleToWebVtt(rawText, entry.name);
+    if (cueCount > 0) {
+      results.push({episode, fileName: entry.name, vtt, cueCount});
+    }
+  }
+
+  return results;
+}
+
+function findSeasonPackCandidates(
+  rawList: SubdlRawSubtitle[],
+  targetSeason: number,
+): NormalizedSubdlCandidate[] {
+  const packs: NormalizedSubdlCandidate[] = [];
+
+  for (let i = 0; i < rawList.length; i++) {
+    const item = rawList[i];
+    if (!item?.url) continue;
+    const safeUrl = isAllowedSubdlUrl(item.url);
+    if (!safeUrl) continue;
+
+    const lang = String(item.language_code || item.lang || item.language || '').trim();
+    const displayName = String(item.language || item.display || lang || '').trim();
+    const releaseName = String(
+      item.release_name || item.file_name || item.name || item.display || '',
+    ).trim();
+
+    if (!isPortugueseHint(lang, `${displayName} ${releaseName}`)) continue;
+
+    const itemSeason =
+      typeof item.season_number === 'number' && item.season_number > 0
+        ? item.season_number
+        : typeof item.season === 'number' && item.season > 0
+          ? item.season
+          : undefined;
+    const itemEpisode =
+      typeof item.episode_number === 'number' && item.episode_number > 0
+        ? item.episode_number
+        : typeof item.episode === 'number' && item.episode > 0
+          ? item.episode
+          : undefined;
+
+    const parsed = resolveEffectiveSeasonEpisode({
+      seasonNumber: itemSeason,
+      episodeNumber: itemEpisode,
+      texts: [releaseName, String(item.file_name || ''), String(item.name || '')],
+    });
+    if (parsed.season !== undefined && parsed.season !== targetSeason) continue;
+
+    const isPack =
+      Boolean(item.full_season) ||
+      isSeasonPackText(releaseName) ||
+      (parsed.episode === undefined && safeUrl.pathname.toLowerCase().endsWith('.zip'));
+    if (!isPack) continue;
+
+    packs.push({
+      id: `pack-${String(item.sub_id ?? item.id ?? i)}`,
+      url: safeUrl.toString(),
+      lang: lang || DEFAULT_LANGUAGE,
+      displayName,
+      releaseName,
+      isHearingImpaired: Boolean(item.hi || item.isHearingImpaired),
+      isFullSeason: true,
+      isUnpackedFile: false,
+      season: targetSeason,
+      rating: typeof item.rating === 'number' ? item.rating : 0,
+    });
+  }
+
+  return rankSubdlCandidates(packs);
+}
+
 async function readResponseBytesCapped(
   res: Response,
   maxBytes: number,
@@ -1527,7 +1672,7 @@ async function handleSubtitleVttProxy(
 
   const cacheKey = isSubdl
     ? payload.mediaId
-      ? `subdl-vtt-v3:${payload.mediaId}:s${payload.season ?? ''}:e${payload.episode ?? ''}:${normalizeLangCode(payload.lang) || 'pt'}`
+      ? buildSubdlVttCacheKey(payload.mediaId, payload.season, payload.episode, payload.lang)
       : `subdl-vtt-v3:${allowedUrl.hostname}${allowedUrl.pathname}${allowedUrl.search}:s${payload.season ?? ''}:e${payload.episode ?? ''}`
     : `vtt-v3:${allowedUrl.hostname}${allowedUrl.pathname}${allowedUrl.search}`;
 
@@ -1895,18 +2040,44 @@ export async function handleSubtitlesSearchRequest(
     baseParams.year = lookupYear;
   }
 
-  // Whole-season batch lookup via SubDL
+  // Whole-season batch lookup via SubDL (season pack ZIP first, then individual episode tracks)
   if (scope === 'season' && season !== undefined) {
-    const seasonCacheKey = `subdl-season-v2:${mediaId}:s${season}:${language.toLowerCase()}`;
+    const canonicalLang = canonicalSubdlLangKey(language);
+    const seasonCacheKey = `subdl-season-v3:${mediaId}:s${season}:${canonicalLang}`;
     const cachedSeason = await readCacheJson<SeasonSubtitlesResponse>(seasonCacheKey);
-    if (cachedSeason) {
-      return jsonResponse({...cachedSeason, cached: true}, 200, 3600);
+    if (cachedSeason && cachedSeason.ok) {
+      const preparedEps: number[] = [];
+      for (const epKey of Object.keys(cachedSeason.episodes || {})) {
+        const epNum = Number(epKey);
+        if (!Number.isFinite(epNum) || epNum <= 0) continue;
+        const hitPtBr = await readCacheText(buildSubdlVttCacheKey(mediaId, season, epNum, 'pt-br'));
+        const hitPt = !hitPtBr
+          ? await readCacheText(buildSubdlVttCacheKey(mediaId, season, epNum, 'pt'))
+          : hitPtBr;
+        if (hitPt) preparedEps.push(epNum);
+      }
+      preparedEps.sort((a, b) => a - b);
+      return jsonResponse(
+        {
+          ...cachedSeason,
+          preparedEpisodes: preparedEps,
+          totalEpisodes: Math.max(
+            cachedSeason.totalEpisodes || 0,
+            Object.keys(cachedSeason.episodes || {}).length,
+          ),
+          cached: true,
+        },
+        200,
+        300,
+      );
     }
 
     const baseSeasonParams: Record<string, string> = {
       ...baseParams,
       season_number: String(season),
     };
+
+    // Step 1: languages=PT_BR (no episode_number so SubDL returns season packs and all episodes)
     let seasonRes = await callSubdlSearch({...baseSeasonParams, languages: 'PT_BR'}, apiKey);
     if (!seasonRes.ok) {
       return jsonResponse(
@@ -1925,15 +2096,193 @@ export async function handleSubtitlesSearchRequest(
     }
 
     let rawSubs = Array.isArray(seasonRes.data.subtitles) ? seasonRes.data.subtitles : [];
+    // Step 2: languages=PT if PT_BR returned empty
     if (rawSubs.length === 0) {
       const ptSeasonRes = await callSubdlSearch({...baseSeasonParams, languages: 'PT'}, apiKey);
       if (ptSeasonRes.ok) {
         seasonRes = ptSeasonRes;
         rawSubs = Array.isArray(ptSeasonRes.data.subtitles) ? ptSeasonRes.data.subtitles : [];
+      } else if (ptSeasonRes.reason === 'rate_limit' || ptSeasonRes.upstreamStatus === 403 || ptSeasonRes.upstreamStatus === 401) {
+        return jsonResponse(
+          {
+            ok: false,
+            id: mediaId,
+            season,
+            language,
+            episodes: {},
+            reason: ptSeasonRes.reason,
+            upstreamStatus: ptSeasonRes.upstreamStatus,
+            detail: ptSeasonRes.detail,
+          } satisfies SeasonSubtitlesResponse,
+          200,
+        );
       }
     }
-    const grouped = new Map<number, NormalizedSubdlCandidate[]>();
 
+    // Step 3: unfiltered search with local Portuguese filter if still empty
+    if (rawSubs.length === 0) {
+      const anySeasonRes = await callSubdlSearch(baseSeasonParams, apiKey);
+      if (anySeasonRes.ok) {
+        rawSubs = (Array.isArray(anySeasonRes.data.subtitles) ? anySeasonRes.data.subtitles : []).filter(
+          (item) =>
+            isPortugueseHint(
+              String(item.language_code || item.lang || item.language || ''),
+              String(item.release_name || item.file_name || item.name || ''),
+            ),
+        );
+      }
+    }
+
+    // Prefer downloading and unpacking ONE full-season pack ZIP to serve every episode from shared cache
+    const packCandidates = findSeasonPackCandidates(rawSubs, season);
+    if (packCandidates.length > 0) {
+      const bestPack = packCandidates[0];
+      const remainingCooldownSec = await getDownloadRateLimitRemainingSec();
+      if (remainingCooldownSec > 0) {
+        return jsonResponse(
+          {
+            ok: false,
+            id: mediaId,
+            season,
+            language,
+            episodes: {},
+            reason: 'rate_limit',
+            upstreamStatus: 429,
+            retryAfterSec: remainingCooldownSec,
+            detail: DL_RATE_LIMIT_MSG,
+          } satisfies SeasonSubtitlesResponse,
+          200,
+        );
+      }
+
+      const packStartUrl = isAllowedSubdlUrl(bestPack.url);
+      if (packStartUrl) {
+        if (isSubdlHost(packStartUrl.hostname)) {
+          packStartUrl.searchParams.set('api_key', apiKey);
+        }
+        try {
+          let currentUrl = packStartUrl;
+          let upstream: Response | null = null;
+          for (let hop = 0; hop < 5; hop++) {
+            const res = await fetchWithTimeout(currentUrl.toString(), DOWNLOAD_TIMEOUT_MS, {
+              Accept: 'application/zip, application/octet-stream, */*',
+              'User-Agent': BROWSER_USER_AGENT,
+            });
+            if (res.status >= 300 && res.status < 400) {
+              const loc = res.headers.get('location');
+              await res.body?.cancel().catch(() => {});
+              if (!loc) break;
+              const nextUrl = isSafeHttpsRedirectUrl(new URL(loc, currentUrl).toString(), true);
+              if (!nextUrl) break;
+              if (!isSubdlHost(nextUrl.hostname) && nextUrl.searchParams.has('api_key')) {
+                nextUrl.searchParams.delete('api_key');
+              }
+              currentUrl = nextUrl;
+              continue;
+            }
+            upstream = res;
+            break;
+          }
+
+          if (upstream) {
+            if (upstream.status === 429) {
+              const retryAfterSec = parseRetryAfterSeconds(upstream.headers.get('retry-after'));
+              await upstream.body?.cancel().catch(() => {});
+              await setDownloadRateLimitCooldown(retryAfterSec);
+              console.warn('[Cineva Legendas] Pacote da temporada limitado (429)', {
+                stage: 'season_pack_download',
+                status: 429,
+                retryAfterSec,
+              });
+              return jsonResponse(
+                {
+                  ok: false,
+                  id: mediaId,
+                  season,
+                  language,
+                  episodes: {},
+                  reason: 'rate_limit',
+                  upstreamStatus: 429,
+                  retryAfterSec,
+                  detail: DL_RATE_LIMIT_MSG,
+                } satisfies SeasonSubtitlesResponse,
+                200,
+              );
+            }
+
+            if (upstream.ok) {
+              const packBytes = await readResponseBytesCapped(upstream, MAX_SEASON_PACK_ZIP_BYTES);
+              if (packBytes && isZipMagic(packBytes)) {
+                const extractedList = await extractAllEpisodesFromZip(packBytes, season);
+                if (extractedList.length > 0) {
+                  const packLangKey = canonicalSubdlLangKey(bestPack.lang);
+                  const exp = Math.floor(Date.now() / 1000) + PROXY_TOKEN_TTL_SEC;
+                  const episodesMap: Record<string, SubtitleTrack[]> = {};
+                  const preparedEpisodes: number[] = [];
+
+                  for (const item of extractedList) {
+                    const epCacheKey = buildSubdlVttCacheKey(mediaId, season, item.episode, packLangKey);
+                    await writeCacheText(epCacheKey, item.vtt, 'text/vtt; charset=utf-8', VTT_CACHE_TTL_SEC);
+
+                    const token = await helpers.encryptToken({
+                      url: bestPack.url,
+                      lang: packLangKey,
+                      provider: 'subdl',
+                      mediaId,
+                      season,
+                      episode: item.episode,
+                      exp,
+                    } satisfies SubtitleProxyTokenPayload);
+
+                    episodesMap[String(item.episode)] = [
+                      {
+                        id: `subdl-pack-${bestPack.id}-e${item.episode}-${packLangKey}`,
+                        label: formatSubdlTrackLabel(bestPack, 0, 1),
+                        language: packLangKey === 'pt-br' ? 'pt-BR' : 'pt',
+                        url: `/api/legendas/vtt?st=${encodeURIComponent(token)}`,
+                        isTranslated: false,
+                        isHearingImpaired: bestPack.isHearingImpaired,
+                        source: 'SubDL',
+                      },
+                    ];
+                    preparedEpisodes.push(item.episode);
+                  }
+
+                  preparedEpisodes.sort((a, b) => a - b);
+                  const packResponse: SeasonSubtitlesResponse = {
+                    ok: true,
+                    id: mediaId,
+                    season,
+                    language,
+                    episodes: episodesMap,
+                    mode: 'pack',
+                    preparedEpisodes,
+                    totalEpisodes: preparedEpisodes.length,
+                  };
+                  await writeCacheJson(seasonCacheKey, packResponse, SEARCH_CACHE_TTL_SEC);
+                  return jsonResponse(packResponse, 200, 300);
+                }
+              }
+            } else {
+              console.warn('[Cineva Legendas] Pacote da temporada falhou', {
+                stage: 'season_pack_download',
+                status: upstream.status,
+              });
+              await upstream.body?.cancel().catch(() => {});
+            }
+          }
+        } catch (err) {
+          const isTimeout = err instanceof Error && /timeout|abort/i.test(err.message);
+          console.warn('[Cineva Legendas] Pacote da temporada exception', {
+            stage: 'season_pack_download',
+            status: isTimeout ? 'timeout' : 'network_error',
+          });
+        }
+      }
+    }
+
+    // Fallback when no usable season pack exists: return individual episode tracks for ordered background preparation
+    const grouped = new Map<number, NormalizedSubdlCandidate[]>();
     for (const c of expandSubdlCandidates(rawSubs, season, undefined, true)) {
       if (c.episode && c.episode > 0) {
         const list = grouped.get(c.episode) || [];
@@ -1943,20 +2292,31 @@ export async function handleSubtitlesSearchRequest(
     }
 
     const episodesMap: Record<string, SubtitleTrack[]> = {};
+    const preparedEpisodes: number[] = [];
     for (const [epNum, list] of grouped.entries()) {
       const built = await buildSubdlTracks(list, helpers, apiKey, season, epNum, mediaId);
       if (built.length > 0) {
         episodesMap[String(epNum)] = built;
+        const hitPtBr = await readCacheText(buildSubdlVttCacheKey(mediaId, season, epNum, 'pt-br'));
+        const hitPt = !hitPtBr
+          ? await readCacheText(buildSubdlVttCacheKey(mediaId, season, epNum, 'pt'))
+          : hitPtBr;
+        if (hitPt) preparedEpisodes.push(epNum);
       }
     }
 
-    const hasAny = Object.keys(episodesMap).length > 0;
+    preparedEpisodes.sort((a, b) => a - b);
+    const totalFound = Object.keys(episodesMap).length;
+    const hasAny = totalFound > 0;
     const responsePayload: SeasonSubtitlesResponse = {
       ok: true,
       id: mediaId,
       season,
       language,
       episodes: episodesMap,
+      mode: 'individual',
+      preparedEpisodes,
+      totalEpisodes: totalFound,
       reason: hasAny ? undefined : 'no_pt_subtitle',
       detail: hasAny ? undefined : formatSubtitleReasonMessage('no_pt_subtitle'),
     };
@@ -1966,7 +2326,7 @@ export async function handleSubtitlesSearchRequest(
       responsePayload,
       hasAny ? SEARCH_CACHE_TTL_SEC : EMPTY_CACHE_TTL_SEC,
     );
-    return jsonResponse(responsePayload, 200, hasAny ? 3600 : 300);
+    return jsonResponse(responsePayload, 200, hasAny ? 300 : 120);
   }
 
   // Single movie or episode lookup via SubDL

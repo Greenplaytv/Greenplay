@@ -128,6 +128,28 @@ export function saveSubtitleAppearance(appearance: SubtitleAppearance): void {
   }
 }
 
+export type SubtitlePreference = 'pt-BR' | 'off';
+export const SUBTITLE_PREF_STORAGE_KEY = 'cineva_subtitle_pref_v1';
+
+export function loadSubtitlePreference(): SubtitlePreference {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return 'off';
+    const raw = window.localStorage.getItem(SUBTITLE_PREF_STORAGE_KEY);
+    return raw === 'pt-BR' ? 'pt-BR' : 'off';
+  } catch {
+    return 'off';
+  }
+}
+
+export function saveSubtitlePreference(pref: SubtitlePreference): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    window.localStorage.setItem(SUBTITLE_PREF_STORAGE_KEY, pref);
+  } catch {
+    // Ignore storage quota/privacy failures
+  }
+}
+
 export function getSubtitleBoxStyle(
   appearance: SubtitleAppearance,
   isPreview = false,
