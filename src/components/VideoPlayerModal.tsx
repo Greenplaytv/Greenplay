@@ -381,9 +381,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const resolveSeasonSubtitlesRef = useRef(resolveSeasonSubtitles);
   resolveSeasonSubtitlesRef.current = resolveSeasonSubtitles;
   const seasonSubsCacheRef = useRef<Map<string, Record<string, SubtitleTrack[]>>>(new Map());
-  const userDisabledSubsRef = useRef<boolean>(false);
-  const autoTriedTrackIdsRef = useRef<Set<string>>(new Set());
-  const manualTrackSelectionRef = useRef<boolean>(false);
+  const subtitleSearchCacheRef = useRef<
+    Map<string, {tracks: SubtitleTrack[]; message: string | null; expiresAt: number}>
+  >(new Map());
+  const subtitleCuesCacheRef = useRef<
+    Map<string, {track: SubtitleTrack; cues: ParsedWebVttCue[]}>
+  >(new Map());
+  const subtitleAttemptedDownloadErrorsRef = useRef<Map<string, string>>(new Map());
+  const subtitleRateLimitUntilRef = useRef<number>(0);
+  const subtitleSearchAbortRef = useRef<AbortController | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(!target.isDemo);
@@ -1456,8 +1462,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setSubtitleOffsetSec(0);
   }, [subtitleOffsetStorageKey]);
 
-  // Automatically fetch Portuguese WebVTT subtitles without ever blocking or failing playback
+  // Reset subtitle state when switching movie/episode; never auto-search or auto-download on open
   useEffect(() => {
+    if (subtitleSearchAbortRef.current) {
+      subtitleSearchAbortRef.current.abort();
+      subtitleSearchAbortRef.current = null;
+    }
+
     setSubtitleTracks([]);
     setActiveSubtitleId(null);
     setSubtitleMessage(null);
@@ -1467,14 +1478,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setSubtitleTrackError(null);
     setSubtitleTrackLoading(false);
     setShowSubtitleMenu(false);
-    autoTriedTrackIdsRef.current.clear();
-    manualTrackSelectionRef.current = false;
 
-    if (
-      target.mediaType === 'live' ||
-      target.isDemo ||
-      !resolveSubtitlesRef.current
-    ) {
+    if (target.mediaType === 'live' || target.isDemo || !resolveSubtitlesRef.current) {
       setSubtitleStatus('empty');
       setSubtitleMessage(
         target.isDemo ? 'Indisponível no modo demonstração' : 'Sem legenda em português',
@@ -1482,163 +1487,40 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       return;
     }
 
-    const mediaType: 'movie' | 'series' = target.mediaType === 'series' ? 'series' : 'movie';
-    const itemId = mediaType === 'series' ? target.seriesId || target.id : target.id;
-    const externalId = target.imdbId || target.tmdbId;
-    if (!externalId && !itemId && !target.title && !target.originalTitle) {
-      setSubtitleStatus('empty');
-      setSubtitleMessage('Título não identificado');
-      return;
-    }
-
-    const effectiveEp =
-      mediaType === 'series'
-        ? resolveEffectiveSeasonEpisode({
-            seasonNumber: target.seasonNumber,
-            episodeNumber: target.episodeNumber,
-            texts: [target.subtitle, target.title],
-          })
-        : {};
-
-    const controller = new AbortController();
-    let cancelled = false;
-    setSubtitleStatus('loading');
-
-    const loadSubtitles = async () => {
-      try {
-        let tracks: SubtitleTrack[] = [];
-        let failureMessage: string | null = null;
-
-        const primaryRes = await resolveSubtitlesRef.current?.(
-          {
-            type: mediaType,
-            itemId,
-            id: externalId,
-            imdbId: target.imdbId,
-            tmdbId: target.tmdbId,
-            season: mediaType === 'series' ? effectiveEp.season : undefined,
-            episode: mediaType === 'series' ? effectiveEp.episode : undefined,
-            title: target.title,
-            originalTitle: target.originalTitle,
-            episodeTitle: target.subtitle,
-            year: target.year,
-            language: 'pt-BR',
-          },
-          controller.signal,
-        );
-        if (cancelled) return;
-        if (primaryRes?.ok && Array.isArray(primaryRes.tracks) && primaryRes.tracks.length > 0) {
-          tracks = primaryRes.tracks;
-        } else if (primaryRes && (!primaryRes.ok || primaryRes.reason)) {
-          failureMessage = formatSubtitleReasonMessage(
-            primaryRes.reason,
-            primaryRes.upstreamStatus,
-            primaryRes.detail,
-          );
-        }
-
-        // Fall back to whole-season batch endpoint only when episode search was a genuine miss
-        const skipSeasonFallback =
-          primaryRes?.reason === 'missing_key' ||
-          primaryRes?.reason === 'rate_limit' ||
-          primaryRes?.reason === 'unidentified_title' ||
-          primaryRes?.reason === 'missing_episode' ||
-          primaryRes?.reason === 'api_error' ||
-          primaryRes?.reason === 'timeout' ||
-          primaryRes?.reason === 'upstream_error';
-
-        if (
-          tracks.length === 0 &&
-          !skipSeasonFallback &&
-          mediaType === 'series' &&
-          effectiveEp.season !== undefined &&
-          effectiveEp.episode !== undefined &&
-          resolveSeasonSubtitlesRef.current
-        ) {
-          const seasonKey = `${externalId || itemId || target.title}:${effectiveEp.season}`;
-          let seasonMap = seasonSubsCacheRef.current.get(seasonKey);
-          if (!seasonMap) {
-            const seasonRes = await resolveSeasonSubtitlesRef.current(
-              {
-                itemId,
-                id: externalId,
-                imdbId: target.imdbId,
-                tmdbId: target.tmdbId,
-                season: effectiveEp.season,
-                title: target.title,
-                originalTitle: target.originalTitle,
-                year: target.year,
-                language: 'pt-BR',
-              },
-              controller.signal,
-            );
-            if (cancelled) return;
-            if (seasonRes?.ok && seasonRes.episodes) {
-              seasonMap = seasonRes.episodes;
-              seasonSubsCacheRef.current.set(seasonKey, seasonMap);
-            } else if (seasonRes && (!seasonRes.ok || seasonRes.reason)) {
-              failureMessage = formatSubtitleReasonMessage(
-                seasonRes.reason,
-                seasonRes.upstreamStatus,
-                seasonRes.detail,
-              );
-            }
-          }
-          const epTracks = seasonMap?.[String(effectiveEp.episode)];
-          if (epTracks && epTracks.length > 0) {
-            tracks = epTracks;
-          }
-        }
-
-        if (cancelled) return;
-        if (tracks.length === 0) {
-          setSubtitleStatus('empty');
-          setSubtitleMessage(failureMessage || 'Sem legenda em português');
-          return;
-        }
-        setSubtitleTracks(tracks);
-        setSubtitleMessage(null);
-        setSubtitleStatus('ready');
-        if (!userDisabledSubsRef.current) {
-          setActiveSubtitleId(tracks[0].id);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          const errMsg = err instanceof Error ? err.message.trim() : '';
-          setSubtitleStatus('empty');
-          setSubtitleMessage(errMsg || 'Erro ao consultar legendas');
-        }
-      }
-    };
-
-    void loadSubtitles();
+    setSubtitleStatus('idle');
 
     return () => {
-      cancelled = true;
-      controller.abort();
+      if (subtitleSearchAbortRef.current) {
+        subtitleSearchAbortRef.current.abort();
+        subtitleSearchAbortRef.current = null;
+      }
     };
-  }, [
-    subtitleIdentityKey,
-    target.mediaType,
-    target.isDemo,
-    target.id,
-    target.seriesId,
-    target.imdbId,
-    target.tmdbId,
-    target.seasonNumber,
-    target.episodeNumber,
-    target.title,
-    target.originalTitle,
-    target.subtitle,
-    target.year,
-  ]);
+  }, [subtitleIdentityKey, target.mediaType, target.isDemo]);
 
   const activeSubtitleTrack = useMemo(() => {
     if (!activeSubtitleId) return null;
     return subtitleTracks.find((t) => t.id === activeSubtitleId) || null;
   }, [subtitleTracks, activeSubtitleId]);
 
-  // Fetch the selected WebVTT track as text and parse cues so we verify non-empty content and avoid CORS issues
+  const parseClientRetryAfterMs = (rawHeader: string | null): number => {
+    const fallbackMs = 5 * 60 * 1000;
+    if (!rawHeader) return fallbackMs;
+    const trimmed = rawHeader.trim();
+    if (/^\d+$/.test(trimmed)) {
+      const secs = Number(trimmed);
+      if (Number.isFinite(secs) && secs > 0) {
+        return Math.min(Math.max(secs, 1), 86400) * 1000;
+      }
+      return fallbackMs;
+    }
+    const parsedDate = Date.parse(trimmed);
+    if (Number.isFinite(parsedDate) && parsedDate > Date.now()) {
+      return Math.min(parsedDate - Date.now(), 86400 * 1000);
+    }
+    return fallbackMs;
+  };
+
+  // Fetch the selected WebVTT track strictly once per episode, stopping immediately on HTTP 429
   useEffect(() => {
     if (!activeSubtitleTrack) {
       setLoadedSubtitleCues([]);
@@ -1649,8 +1531,43 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       return;
     }
 
+    // Reuse already-loaded cues in-session without any network call
+    const cachedEntry = subtitleCuesCacheRef.current.get(subtitleIdentityKey);
+    if (cachedEntry && cachedEntry.cues.length > 0 && cachedEntry.track.id === activeSubtitleTrack.id) {
+      setLoadedSubtitleCues(cachedEntry.cues);
+      setLoadedSubtitleTrackId(cachedEntry.track.id);
+      setSubtitleCueCount(cachedEntry.cues.length);
+      setSubtitleTrackError(null);
+      setSubtitleTrackLoading(false);
+      return;
+    }
+
+    // Respect active SubDL download cooldown without sending another request
+    if (subtitleRateLimitUntilRef.current > Date.now()) {
+      setSubtitleTrackLoading(false);
+      setSubtitleCueCount(0);
+      setLoadedSubtitleCues([]);
+      setLoadedSubtitleTrackId(activeSubtitleTrack.id);
+      setSubtitleTrackError('limite de download do SubDL, tente mais tarde');
+      return;
+    }
+
+    // Enforce at most one download attempt per episode
+    const prevAttemptError = subtitleAttemptedDownloadErrorsRef.current.get(subtitleIdentityKey);
+    if (prevAttemptError !== undefined) {
+      setSubtitleTrackLoading(false);
+      if (prevAttemptError) {
+        setSubtitleCueCount(0);
+        setLoadedSubtitleCues([]);
+        setLoadedSubtitleTrackId(activeSubtitleTrack.id);
+        setSubtitleTrackError(prevAttemptError);
+      }
+      return;
+    }
+
     const controller = new AbortController();
     let cancelled = false;
+    subtitleAttemptedDownloadErrorsRef.current.set(subtitleIdentityKey, '');
     setSubtitleTrackLoading(true);
     setSubtitleTrackError(null);
     setSubtitleCueCount(null);
@@ -1667,6 +1584,18 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         const rawText = await res.text();
         if (cancelled) return;
 
+        if (res.status === 429) {
+          const cooldownMs = parseClientRetryAfterMs(res.headers.get('retry-after'));
+          subtitleRateLimitUntilRef.current = Date.now() + cooldownMs;
+          // Allow one fresh try after the Retry-After window expires
+          subtitleAttemptedDownloadErrorsRef.current.delete(subtitleIdentityKey);
+          setSubtitleCueCount(0);
+          setSubtitleTrackError('limite de download do SubDL, tente mais tarde');
+          setLoadedSubtitleCues([]);
+          setLoadedSubtitleTrackId(activeSubtitleTrack.id);
+          return;
+        }
+
         const cues = parseWebVttCues(rawText);
         if (!res.ok || cues.length === 0) {
           const serverDiag = (res.headers.get('x-cineva-subtitle-error') || '').trim();
@@ -1676,22 +1605,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               ? `busca ok, download falhou (HTTP ${res.status})`
               : 'arquivo vazio');
 
-          // On automatic selection, try the next Portuguese track for the same episode before giving up
-          if (!manualTrackSelectionRef.current) {
-            autoTriedTrackIdsRef.current.add(activeSubtitleTrack.id);
-            const nextTrack = subtitleTracks.find(
-              (t) => !autoTriedTrackIdsRef.current.has(t.id),
-            );
-            if (nextTrack) {
-              setSubtitleTrackError(diagMessage);
-              setSubtitleCueCount(0);
-              setLoadedSubtitleCues([]);
-              setLoadedSubtitleTrackId(activeSubtitleTrack.id);
-              setActiveSubtitleId(nextTrack.id);
-              return;
-            }
-          }
-
+          subtitleAttemptedDownloadErrorsRef.current.set(subtitleIdentityKey, diagMessage);
           setSubtitleCueCount(0);
           setSubtitleTrackError(diagMessage);
           setLoadedSubtitleCues([]);
@@ -1699,29 +1613,25 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           return;
         }
 
+        subtitleAttemptedDownloadErrorsRef.current.delete(subtitleIdentityKey);
+        subtitleCuesCacheRef.current.set(subtitleIdentityKey, {
+          track: activeSubtitleTrack,
+          cues,
+        });
         setLoadedSubtitleCues(cues);
         setLoadedSubtitleTrackId(activeSubtitleTrack.id);
         setSubtitleCueCount(cues.length);
         setSubtitleTrackError(null);
       } catch (err) {
         if (cancelled) return;
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-        if (!manualTrackSelectionRef.current) {
-          autoTriedTrackIdsRef.current.add(activeSubtitleTrack.id);
-          const nextTrack = subtitleTracks.find(
-            (t) => !autoTriedTrackIdsRef.current.has(t.id),
-          );
-          if (nextTrack) {
-            setSubtitleTrackError('busca ok, download falhou (rede)');
-            setSubtitleCueCount(0);
-            setLoadedSubtitleCues([]);
-            setLoadedSubtitleTrackId(activeSubtitleTrack.id);
-            setActiveSubtitleId(nextTrack.id);
-            return;
-          }
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          subtitleAttemptedDownloadErrorsRef.current.delete(subtitleIdentityKey);
+          return;
         }
+        const netMsg = 'busca ok, download falhou (rede)';
+        subtitleAttemptedDownloadErrorsRef.current.set(subtitleIdentityKey, netMsg);
         setSubtitleCueCount(0);
-        setSubtitleTrackError('busca ok, download falhou (rede)');
+        setSubtitleTrackError(netMsg);
         setLoadedSubtitleCues([]);
         setLoadedSubtitleTrackId(activeSubtitleTrack.id);
       } finally {
@@ -1737,7 +1647,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       cancelled = true;
       controller.abort();
     };
-  }, [activeSubtitleTrack, subtitleTracks]);
+  }, [activeSubtitleTrack, subtitleIdentityKey]);
 
   // Build a fresh WebVTT Blob URL whenever parsed cues or sync offset change
   useEffect(() => {
@@ -1858,15 +1768,246 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setShowSubtitleMenu((prev) => !prev);
   }, [scheduleHideControls]);
 
+  const handleSelectPortuguese = useCallback(async () => {
+    scheduleHideControls();
+
+    // 1. Restore already-loaded cues instantaneously without any network request
+    const cachedCues = subtitleCuesCacheRef.current.get(subtitleIdentityKey);
+    if (cachedCues && cachedCues.cues.length > 0) {
+      setSubtitleTracks([cachedCues.track]);
+      setActiveSubtitleId(cachedCues.track.id);
+      setLoadedSubtitleCues(cachedCues.cues);
+      setLoadedSubtitleTrackId(cachedCues.track.id);
+      setSubtitleCueCount(cachedCues.cues.length);
+      setSubtitleTrackError(null);
+      setSubtitleMessage(null);
+      setSubtitleStatus('ready');
+      return;
+    }
+
+    // 2. Respect active HTTP 429 cooldown without calling search or download
+    if (subtitleRateLimitUntilRef.current > Date.now()) {
+      setSubtitleStatus('empty');
+      setSubtitleMessage('limite de download do SubDL, tente mais tarde');
+      return;
+    }
+
+    // 3. Avoid repeating a failed download attempt for the same episode
+    const prevAttemptError = subtitleAttemptedDownloadErrorsRef.current.get(subtitleIdentityKey);
+    if (prevAttemptError !== undefined && prevAttemptError !== '') {
+      setSubtitleStatus('empty');
+      setSubtitleTrackError(prevAttemptError);
+      return;
+    }
+
+    if (subtitleStatus === 'loading' || subtitleTrackLoading) {
+      return;
+    }
+
+    // 4. Reuse cached search result (short TTL) without calling /api/legendas again
+    const cachedSearch = subtitleSearchCacheRef.current.get(subtitleIdentityKey);
+    if (cachedSearch && cachedSearch.expiresAt > Date.now()) {
+      if (cachedSearch.tracks.length > 0) {
+        const bestTrack = cachedSearch.tracks[0];
+        setSubtitleTracks([bestTrack]);
+        setSubtitleMessage(null);
+        setSubtitleStatus('ready');
+        setActiveSubtitleId(bestTrack.id);
+      } else {
+        setSubtitleStatus('empty');
+        setSubtitleMessage(cachedSearch.message || 'Sem legenda em português');
+      }
+      return;
+    }
+
+    if (!resolveSubtitlesRef.current || target.mediaType === 'live' || target.isDemo) {
+      setSubtitleStatus('empty');
+      setSubtitleMessage(
+        target.isDemo ? 'Indisponível no modo demonstração' : 'Sem legenda em português',
+      );
+      return;
+    }
+
+    const mediaType: 'movie' | 'series' = target.mediaType === 'series' ? 'series' : 'movie';
+    const itemId = mediaType === 'series' ? target.seriesId || target.id : target.id;
+    const externalId = target.imdbId || target.tmdbId;
+    if (!externalId && !itemId && !target.title && !target.originalTitle) {
+      setSubtitleStatus('empty');
+      setSubtitleMessage('Título não identificado');
+      return;
+    }
+
+    const effectiveEp =
+      mediaType === 'series'
+        ? resolveEffectiveSeasonEpisode({
+            seasonNumber: target.seasonNumber,
+            episodeNumber: target.episodeNumber,
+            texts: [target.subtitle, target.title],
+          })
+        : {};
+
+    if (subtitleSearchAbortRef.current) {
+      subtitleSearchAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    subtitleSearchAbortRef.current = controller;
+
+    setSubtitleStatus('loading');
+    setSubtitleMessage(null);
+    setSubtitleTrackError(null);
+
+    try {
+      let tracks: SubtitleTrack[] = [];
+      let failureMessage: string | null = null;
+
+      const primaryRes = await resolveSubtitlesRef.current(
+        {
+          type: mediaType,
+          itemId,
+          id: externalId,
+          imdbId: target.imdbId,
+          tmdbId: target.tmdbId,
+          season: mediaType === 'series' ? effectiveEp.season : undefined,
+          episode: mediaType === 'series' ? effectiveEp.episode : undefined,
+          title: target.title,
+          originalTitle: target.originalTitle,
+          episodeTitle: target.subtitle,
+          year: target.year,
+          language: 'pt-BR',
+        },
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+
+      if (primaryRes?.ok && Array.isArray(primaryRes.tracks) && primaryRes.tracks.length > 0) {
+        tracks = primaryRes.tracks;
+      } else if (primaryRes && (!primaryRes.ok || primaryRes.reason)) {
+        failureMessage = formatSubtitleReasonMessage(
+          primaryRes.reason,
+          primaryRes.upstreamStatus,
+          primaryRes.detail,
+        );
+      }
+
+      const skipSeasonFallback =
+        primaryRes?.reason === 'missing_key' ||
+        primaryRes?.reason === 'rate_limit' ||
+        primaryRes?.reason === 'unidentified_title' ||
+        primaryRes?.reason === 'missing_episode' ||
+        primaryRes?.reason === 'api_error' ||
+        primaryRes?.reason === 'timeout' ||
+        primaryRes?.reason === 'upstream_error';
+
+      if (
+        tracks.length === 0 &&
+        !skipSeasonFallback &&
+        mediaType === 'series' &&
+        effectiveEp.season !== undefined &&
+        effectiveEp.episode !== undefined &&
+        resolveSeasonSubtitlesRef.current
+      ) {
+        const seasonKey = `${externalId || itemId || target.title}:${effectiveEp.season}`;
+        let seasonMap = seasonSubsCacheRef.current.get(seasonKey);
+        if (!seasonMap) {
+          const seasonRes = await resolveSeasonSubtitlesRef.current(
+            {
+              itemId,
+              id: externalId,
+              imdbId: target.imdbId,
+              tmdbId: target.tmdbId,
+              season: effectiveEp.season,
+              title: target.title,
+              originalTitle: target.originalTitle,
+              year: target.year,
+              language: 'pt-BR',
+            },
+            controller.signal,
+          );
+          if (controller.signal.aborted) return;
+          if (seasonRes?.ok && seasonRes.episodes) {
+            seasonMap = seasonRes.episodes;
+            seasonSubsCacheRef.current.set(seasonKey, seasonMap);
+          } else if (seasonRes && (!seasonRes.ok || seasonRes.reason)) {
+            failureMessage = formatSubtitleReasonMessage(
+              seasonRes.reason,
+              seasonRes.upstreamStatus,
+              seasonRes.detail,
+            );
+          }
+        }
+        const epTracks = seasonMap?.[String(effectiveEp.episode)];
+        if (epTracks && epTracks.length > 0) {
+          tracks = epTracks;
+        }
+      }
+
+      if (controller.signal.aborted) return;
+
+      if (tracks.length === 0) {
+        const finalMsg = failureMessage || 'Sem legenda em português';
+        subtitleSearchCacheRef.current.set(subtitleIdentityKey, {
+          tracks: [],
+          message: finalMsg,
+          expiresAt: Date.now() + 2 * 60 * 1000,
+        });
+        setSubtitleStatus('empty');
+        setSubtitleMessage(finalMsg);
+        return;
+      }
+
+      const bestTrack = tracks[0];
+      subtitleSearchCacheRef.current.set(subtitleIdentityKey, {
+        tracks: [bestTrack],
+        message: null,
+        expiresAt: Date.now() + 10 * 60 * 1000,
+      });
+      setSubtitleTracks([bestTrack]);
+      setSubtitleMessage(null);
+      setSubtitleStatus('ready');
+      setActiveSubtitleId(bestTrack.id);
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      const errMsg = err instanceof Error ? err.message.trim() : '';
+      setSubtitleStatus('empty');
+      setSubtitleMessage(errMsg || 'Erro ao consultar legendas');
+    } finally {
+      if (subtitleSearchAbortRef.current === controller) {
+        subtitleSearchAbortRef.current = null;
+      }
+    }
+  }, [
+    scheduleHideControls,
+    subtitleIdentityKey,
+    subtitleStatus,
+    subtitleTrackLoading,
+    subtitleTrackError,
+    subtitleMessage,
+    target.mediaType,
+    target.isDemo,
+    target.id,
+    target.seriesId,
+    target.imdbId,
+    target.tmdbId,
+    target.seasonNumber,
+    target.episodeNumber,
+    target.title,
+    target.originalTitle,
+    target.subtitle,
+    target.year,
+  ]);
+
   const handleSelectSubtitle = useCallback(
     (trackId: string | null) => {
-      userDisabledSubsRef.current = trackId === null;
-      manualTrackSelectionRef.current = trackId !== null;
-      setActiveSubtitleId(trackId);
-      setShowSubtitleMenu(false);
-      scheduleHideControls();
+      if (trackId === null) {
+        setActiveSubtitleId(null);
+        setShowSubtitleMenu(false);
+        scheduleHideControls();
+        return;
+      }
+      void handleSelectPortuguese();
     },
-    [scheduleHideControls],
+    [handleSelectPortuguese, scheduleHideControls],
   );
 
   const handleAdjustSubtitleOffset = useCallback(
@@ -2256,65 +2397,60 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                         )}
                       </button>
 
-                      {subtitleStatus === 'loading' && (
-                        <div className="px-2.5 py-2.5 text-xs text-[#A7B3AB]">
-                          Buscando legendas...
-                        </div>
-                      )}
-
-                      {subtitleStatus !== 'loading' && subtitleTracks.length === 0 && (
-                        <div className="px-2.5 py-2.5 text-xs text-[#A7B3AB]">
-                          {subtitleMessage || 'Sem legenda em português'}
-                        </div>
-                      )}
-
-                      {subtitleTracks.map((track) => {
-                        const selected = activeSubtitleTrack?.id === track.id;
-                        const loadedOk =
-                          selected &&
-                          loadedSubtitleTrackId === track.id &&
+                      {(() => {
+                        const ptSelected = Boolean(activeSubtitleTrack);
+                        const ptLoadedOk =
+                          ptSelected &&
+                          loadedSubtitleTrackId === activeSubtitleTrack?.id &&
                           subtitleCueCount !== null &&
                           subtitleCueCount > 0;
-                        const loadedEmpty =
-                          selected &&
-                          loadedSubtitleTrackId === track.id &&
-                          Boolean(subtitleTrackError);
-                        const trackLabelWithCount = loadedOk
-                          ? `${track.label} · ${subtitleCueCount} ${subtitleCueCount === 1 ? 'fala' : 'falas'}`
-                          : track.label;
+                        const ptDiagnostic = subtitleTrackError || subtitleMessage;
+                        const ptBusy = subtitleStatus === 'loading' || subtitleTrackLoading;
+                        const ptLabel = ptLoadedOk
+                          ? `Português (BR) · ${subtitleCueCount} ${subtitleCueCount === 1 ? 'fala' : 'falas'}`
+                          : 'Português (BR)';
+                        const ptDisabled = Boolean(target.isDemo);
 
                         return (
-                          <div key={track.id}>
+                          <div>
                             <button
                               type="button"
                               role="menuitemradio"
-                              aria-checked={loadedOk}
-                              onClick={() => handleSelectSubtitle(track.id)}
-                              className={`w-full min-h-[42px] px-2.5 py-2 rounded-[10px] flex items-center justify-between gap-2 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] ${
-                                selected && !loadedEmpty
+                              aria-checked={ptLoadedOk}
+                              disabled={ptDisabled || ptBusy}
+                              onClick={() => handleSelectSubtitle('pt-BR')}
+                              className={`w-full min-h-[42px] px-2.5 py-2 rounded-[10px] flex items-center justify-between gap-2 text-xs font-medium transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] ${
+                                ptSelected && !ptDiagnostic
                                   ? 'bg-[rgba(var(--cineva-accent-rgb),0.15)] text-[var(--cineva-accent-light)]'
-                                  : loadedEmpty
+                                  : ptDiagnostic && !ptLoadedOk
                                     ? 'bg-amber-500/10 text-amber-300'
                                     : 'text-[#F5F7F5] hover:bg-white/[0.06]'
                               }`}
                             >
-                              <span className="truncate">{trackLabelWithCount}</span>
-                              {selected && subtitleTrackLoading ? (
+                              <span className="truncate">{ptLabel}</span>
+                              {ptBusy ? (
                                 <span className="text-[10px] text-[#A7B3AB] shrink-0">...</span>
-                              ) : loadedOk ? (
+                              ) : ptLoadedOk ? (
                                 <Check className="h-3.5 w-3.5 text-[var(--cineva-accent-light)] shrink-0" />
                               ) : null}
                             </button>
-                            {loadedEmpty && (
+                            {ptBusy && (
+                              <div className="px-2.5 pt-1 pb-1.5 text-[11px] text-[#A7B3AB]">
+                                {subtitleStatus === 'loading'
+                                  ? 'Buscando legenda...'
+                                  : 'Carregando legenda...'}
+                              </div>
+                            )}
+                            {!ptBusy && ptDiagnostic && !ptLoadedOk && (
                               <div className="px-2.5 pt-1 pb-1.5 text-[11px] text-amber-300/90">
-                                {subtitleTrackError}
+                                {ptDiagnostic}
                               </div>
                             )}
                           </div>
                         );
-                      })}
+                      })()}
 
-                      {subtitleTracks.length > 0 && activeSubtitleTrack && (
+                      {activeSubtitleTrack && subtitleCueCount !== null && subtitleCueCount > 0 && (
                         <div className="mt-1.5 pt-1.5 border-t border-white/[0.08] px-2 pb-1">
                           <div className="flex items-center justify-between gap-2 mb-1.5">
                             <span className="text-[11px] font-medium text-[#A7B3AB]">

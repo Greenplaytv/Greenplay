@@ -127,21 +127,67 @@ const MAX_VTT_BYTES = 5 * 1024 * 1024; // 5MB extracted/output safety cap
 const MAX_ZIP_ENTRIES = 200;
 const MAX_MEMORY_CACHE_ENTRIES = 200;
 
-const SEARCH_CACHE_TTL_SEC = 14 * 24 * 60 * 60; // 14 days
-const EMPTY_CACHE_TTL_SEC = 6 * 60 * 60; // 6 hours for genuine misses
-const VTT_CACHE_TTL_SEC = 30 * 24 * 60 * 60; // 30 days
+const SEARCH_CACHE_TTL_SEC = 60 * 60; // 1 hour short search cache to avoid repeated CC-menu lookups
+const EMPTY_CACHE_TTL_SEC = 10 * 60; // 10 min for genuine misses
+const VTT_CACHE_TTL_SEC = 30 * 24 * 60 * 60; // 30 days strong shared VTT cache
 const TMDB_HIT_CACHE_TTL_SEC = 30 * 24 * 60 * 60; // 30 days
 const TMDB_MISS_CACHE_TTL_SEC = 6 * 60 * 60; // 6 hours
 const PROXY_TOKEN_TTL_SEC = 45 * 24 * 60 * 60; // 45 days
-const RATE_LIMIT_COOLDOWN_MS = 2 * 60 * 1000; // 2 min cooldown on 429
+const RATE_LIMIT_COOLDOWN_MS = 2 * 60 * 1000; // 2 min cooldown on search 429
+const DEFAULT_DL_RATE_LIMIT_SEC = 5 * 60; // 5 min fallback if upstream 429 omits Retry-After
+const MAX_DL_RATE_LIMIT_SEC = 24 * 60 * 60; // 24h cap for Retry-After
+const DL_COOLDOWN_CACHE_KEY = 'subdl-dl-cooldown-v1';
+const DL_RATE_LIMIT_MSG = 'limite de download do SubDL, tente mais tarde';
 
 const memoryCache = new Map<string, {value: unknown; expiresAt: number}>();
 let subdlRateLimitUntil = 0;
+let subdlDownloadRateLimitUntil = 0;
 
 /** Test helper to clear ephemeral memory caches and flags between isolated checks. */
 export function __resetSubtitleCachesForTest(): void {
   memoryCache.clear();
   subdlRateLimitUntil = 0;
+  subdlDownloadRateLimitUntil = 0;
+}
+
+function parseRetryAfterSeconds(rawHeader: string | null): number {
+  if (!rawHeader) return DEFAULT_DL_RATE_LIMIT_SEC;
+  const trimmed = rawHeader.trim();
+  if (!trimmed) return DEFAULT_DL_RATE_LIMIT_SEC;
+  if (/^\d+$/.test(trimmed)) {
+    const secs = Number(trimmed);
+    if (Number.isFinite(secs) && secs > 0) {
+      return Math.min(Math.max(Math.ceil(secs), 1), MAX_DL_RATE_LIMIT_SEC);
+    }
+    return DEFAULT_DL_RATE_LIMIT_SEC;
+  }
+  const dateMs = Date.parse(trimmed);
+  if (Number.isFinite(dateMs)) {
+    const diffSec = Math.ceil((dateMs - Date.now()) / 1000);
+    if (diffSec > 0) {
+      return Math.min(diffSec, MAX_DL_RATE_LIMIT_SEC);
+    }
+  }
+  return DEFAULT_DL_RATE_LIMIT_SEC;
+}
+
+async function getDownloadRateLimitRemainingSec(): Promise<number> {
+  if (subdlDownloadRateLimitUntil > Date.now()) {
+    return Math.max(1, Math.ceil((subdlDownloadRateLimitUntil - Date.now()) / 1000));
+  }
+  const cached = await readCacheJson<{until: number}>(DL_COOLDOWN_CACHE_KEY);
+  if (cached && typeof cached.until === 'number' && cached.until > Date.now()) {
+    subdlDownloadRateLimitUntil = cached.until;
+    return Math.max(1, Math.ceil((cached.until - Date.now()) / 1000));
+  }
+  return 0;
+}
+
+async function setDownloadRateLimitCooldown(retryAfterSec: number): Promise<void> {
+  const safeSec = Math.min(Math.max(Math.ceil(retryAfterSec), 1), MAX_DL_RATE_LIMIT_SEC);
+  const until = Date.now() + safeSec * 1000;
+  subdlDownloadRateLimitUntil = Math.max(subdlDownloadRateLimitUntil, until);
+  await writeCacheJson(DL_COOLDOWN_CACHE_KEY, {until: subdlDownloadRateLimitUntil}, safeSec);
 }
 
 function getEdgeCache(): Cache | undefined {
@@ -1439,6 +1485,7 @@ async function buildSubdlTracks(
 function subtitleErrorResponse(
   status: number,
   diagnostic: string,
+  extraHeaders: Record<string, string> = {},
 ): Response {
   const safeDiag = diagnostic.replace(/[\r\n]+/g, ' ').trim().slice(0, 120);
   return new Response('WEBVTT\n\n', {
@@ -1448,6 +1495,7 @@ function subtitleErrorResponse(
       'Cache-Control': 'no-store',
       'X-Cineva-Subtitle-Cues': '0',
       'X-Cineva-Subtitle-Error': safeDiag,
+      ...extraHeaders,
     },
   });
 }
@@ -1499,6 +1547,16 @@ async function handleSubtitleVttProxy(
     }
   }
 
+  // Respect active SubDL download cooldown (shared via memory + edge cache) before hitting upstream
+  if (isSubdl) {
+    const remainingCooldownSec = await getDownloadRateLimitRemainingSec();
+    if (remainingCooldownSec > 0) {
+      return subtitleErrorResponse(429, DL_RATE_LIMIT_MSG, {
+        'Retry-After': String(remainingCooldownSec),
+      });
+    }
+  }
+
   const fetchUrl = new URL(allowedUrl.toString());
   const baseHeaders: Record<string, string> = {
     Accept: 'application/zip, application/octet-stream, text/vtt, text/plain, */*',
@@ -1509,6 +1567,11 @@ async function handleSubtitleVttProxy(
     ? cleanSecretKey(env?.SUBDL_API_KEY)
     : cleanSecretKey(env?.WYZIE_API_KEY);
 
+  // Authenticate SubDL downloads strictly inside the Worker from the very first attempt
+  if (isSubdl && secretKey && isSubdlHost(fetchUrl.hostname)) {
+    fetchUrl.searchParams.set('api_key', secretKey);
+  }
+
   if (!isSubdl && !fetchUrl.searchParams.has('to')) {
     fetchUrl.searchParams.set('to', 'vtt');
   }
@@ -1517,7 +1580,6 @@ async function handleSubtitleVttProxy(
     let currentUrl = fetchUrl;
     let upstream: Response | null = null;
     let redirectBlocked = false;
-    let usedApiKeyRetry = false;
 
     for (let hop = 0; hop < 5; hop++) {
       const hopHeaders: Record<string, string> = {...baseHeaders};
@@ -1543,23 +1605,11 @@ async function handleSubtitleVttProxy(
           redirectBlocked = true;
           break;
         }
+        // Never leak api_key onto external redirect hosts
+        if (isSubdl && !isSubdlHost(nextUrl.hostname) && nextUrl.searchParams.has('api_key')) {
+          nextUrl.searchParams.delete('api_key');
+        }
         currentUrl = nextUrl;
-        continue;
-      }
-
-      // If SubDL download rejects 401/403, retry once strictly server-side with api_key on SubDL host
-      if (
-        isSubdl &&
-        !usedApiKeyRetry &&
-        (res.status === 401 || res.status === 403) &&
-        secretKey &&
-        isSubdlHost(currentUrl.hostname)
-      ) {
-        await res.body?.cancel().catch(() => {});
-        usedApiKeyRetry = true;
-        const authRetryUrl = new URL(currentUrl.toString());
-        authRetryUrl.searchParams.set('api_key', secretKey);
-        currentUrl = authRetryUrl;
         continue;
       }
 
@@ -1580,13 +1630,26 @@ async function handleSubtitleVttProxy(
 
     if (!upstream.ok) {
       const status = upstream.status;
+      if (isSubdl && status === 429) {
+        const retryAfterSec = parseRetryAfterSeconds(upstream.headers.get('retry-after'));
+        await upstream.body?.cancel().catch(() => {});
+        await setDownloadRateLimitCooldown(retryAfterSec);
+        console.warn('[Cineva Legendas] Download limitado (429)', {
+          stage: 'download',
+          status: 429,
+          retryAfterSec,
+        });
+        return subtitleErrorResponse(429, DL_RATE_LIMIT_MSG, {
+          'Retry-After': String(retryAfterSec),
+        });
+      }
       console.warn('[Cineva Legendas] Download falhou', {
         stage: 'download',
         status,
       });
       await upstream.body?.cancel().catch(() => {});
       return subtitleErrorResponse(
-        status === 429 ? 429 : status >= 400 && status < 600 ? status : 404,
+        status >= 400 && status < 600 ? status : 404,
         `busca ok, download falhou (HTTP ${status})`,
       );
     }
@@ -2035,5 +2098,5 @@ export async function handleSubtitlesSearchRequest(
     responsePayload,
     tracks.length > 0 ? SEARCH_CACHE_TTL_SEC : EMPTY_CACHE_TTL_SEC,
   );
-  return jsonResponse(responsePayload, 200, tracks.length > 0 ? 3600 : 300);
+  return jsonResponse(responsePayload, 200, tracks.length > 0 ? 300 : 120);
 }
