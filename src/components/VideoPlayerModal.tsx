@@ -40,6 +40,17 @@ import {
   resolveEffectiveSeasonEpisode,
   type ParsedWebVttCue,
 } from '../utils/subtitleParsing';
+import {
+  DEFAULT_SUBTITLE_APPEARANCE,
+  findActiveSubtitleCues,
+  loadSubtitleAppearance,
+  saveSubtitleAppearance,
+  type SubtitleAppearance,
+} from '../utils/subtitleAppearance';
+import {
+  SubtitleAppearanceSection,
+  SubtitleOverlay,
+} from './SubtitleAppearanceSection';
 
 // Keep mpegts.js internal console noise suppressed and never log raw stream URLs
 mpegts.LoggingControl.applyConfig({
@@ -429,6 +440,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [subtitleCueCount, setSubtitleCueCount] = useState<number | null>(null);
   const [subtitleTrackLoading, setSubtitleTrackLoading] = useState(false);
   const [subtitleTrackError, setSubtitleTrackError] = useState<string | null>(null);
+  const [subtitleAppearance, setSubtitleAppearance] = useState<SubtitleAppearance>(() =>
+    loadSubtitleAppearance(),
+  );
+  const [activeCueTexts, setActiveCueTexts] = useState<string[]>([]);
+  const lastCueKeyRef = useRef<string>('');
   const subtitleBlobUrlRef = useRef<string | null>(null);
   const subtitleTrackRef = useRef<HTMLTrackElement | null>(null);
   const [introSkipped, setIntroSkipped] = useState(false);
@@ -1681,86 +1697,101 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
   const controlsOverlayVisible = showControls || showFitMenu || showSubtitleMenu;
 
-  const lastAppliedCueLineRef = useRef<{track: TextTrack | null; line: number; count: number}>({
-    track: null,
-    line: 0,
-    count: 0,
-  });
-
+  // Keep native HTML5 TextTrack disabled so only the styled custom SubtitleOverlay renders (no double captions)
   const syncTextTracks = useCallback(() => {
     const video = videoRef.current;
     if (!video || !video.textTracks) return;
-    const trackEl = subtitleTrackRef.current;
-    const shouldShow = Boolean(
-      activeSubtitleTrack && subtitleBlobUrl && loadedSubtitleCues.length > 0,
-    );
-    const targetCueLine = controlsOverlayVisible ? -5 : -2;
-
     for (let i = 0; i < video.textTracks.length; i++) {
       const tt = video.textTracks[i];
-      const matchesActive = Boolean(
-        shouldShow &&
-          activeSubtitleTrack &&
-          ((trackEl && tt === trackEl.track) || tt.label === activeSubtitleTrack.label),
-      );
-      const nextMode: TextTrackMode = matchesActive ? 'showing' : 'disabled';
-      if (tt.mode !== nextMode) {
-        tt.mode = nextMode;
-      }
-
-      if (matchesActive && tt.cues && tt.cues.length > 0) {
-        const last = lastAppliedCueLineRef.current;
-        if (last.track !== tt || last.line !== targetCueLine || last.count !== tt.cues.length) {
-          for (let j = 0; j < tt.cues.length; j++) {
-            const cue = tt.cues[j] as VTTCue;
-            if (cue && typeof cue.line !== 'undefined') {
-              try {
-                cue.snapToLines = true;
-                cue.line = targetCueLine;
-              } catch {
-                // Ignore browsers with read-only cue line
-              }
-            }
-          }
-          lastAppliedCueLineRef.current = {
-            track: tt,
-            line: targetCueLine,
-            count: tt.cues.length,
-          };
-        }
+      if (tt.mode !== 'disabled') {
+        tt.mode = 'disabled';
       }
     }
-
-    if (shouldShow && trackEl?.track && trackEl.track.mode !== 'showing') {
-      trackEl.track.mode = 'showing';
+    const trackEl = subtitleTrackRef.current;
+    if (trackEl?.track && trackEl.track.mode !== 'disabled') {
+      trackEl.track.mode = 'disabled';
     }
-  }, [activeSubtitleTrack, subtitleBlobUrl, loadedSubtitleCues.length, controlsOverlayVisible]);
+  }, []);
 
-  // Keep native HTML5 TextTrack mode and cue vertical position synchronized
   useEffect(() => {
     const video = videoRef.current;
     syncTextTracks();
     const timer1 = window.setTimeout(syncTextTracks, 120);
-    const timer2 = window.setTimeout(syncTextTracks, 500);
-
     if (video && video.textTracks) {
       video.textTracks.addEventListener('addtrack', syncTextTracks);
       video.addEventListener('loadedmetadata', syncTextTracks);
-      video.addEventListener('playing', syncTextTracks);
-      video.addEventListener('timeupdate', syncTextTracks);
     }
-
     return () => {
       window.clearTimeout(timer1);
-      window.clearTimeout(timer2);
       if (video && video.textTracks) {
         video.textTracks.removeEventListener('addtrack', syncTextTracks);
         video.removeEventListener('loadedmetadata', syncTextTracks);
-        video.removeEventListener('playing', syncTextTracks);
-        video.removeEventListener('timeupdate', syncTextTracks);
       }
     };
   }, [syncTextTracks, subtitleBlobUrl, subtitleTracks, hasActiveSource, isFullscreen]);
+
+  // Synchronize custom subtitle overlay cues tightly against video.currentTime and sync offset
+  useEffect(() => {
+    const isEnabled = Boolean(
+      activeSubtitleTrack &&
+        loadedSubtitleTrackId === activeSubtitleTrack.id &&
+        loadedSubtitleCues.length > 0,
+    );
+
+    const updateCues = () => {
+      if (!isEnabled) {
+        if (lastCueKeyRef.current !== '') {
+          lastCueKeyRef.current = '';
+          setActiveCueTexts([]);
+        }
+        return;
+      }
+      const video = videoRef.current;
+      const nowSec = video && Number.isFinite(video.currentTime) ? video.currentTime : currentTime;
+      const next = findActiveSubtitleCues(loadedSubtitleCues, nowSec, subtitleOffsetSec);
+      const nextKey = next.join('\u0001');
+      if (nextKey !== lastCueKeyRef.current) {
+        lastCueKeyRef.current = nextKey;
+        setActiveCueTexts(next);
+      }
+    };
+
+    updateCues();
+    if (!isEnabled) return;
+
+    const video = videoRef.current;
+    if (video) {
+      video.addEventListener('seeked', updateCues);
+      video.addEventListener('timeupdate', updateCues);
+    }
+    const intervalId = isPlaying ? window.setInterval(updateCues, 100) : null;
+
+    return () => {
+      if (video) {
+        video.removeEventListener('seeked', updateCues);
+        video.removeEventListener('timeupdate', updateCues);
+      }
+      if (intervalId !== null) {
+        window.clearInterval(intervalId);
+      }
+    };
+  }, [activeSubtitleTrack, loadedSubtitleTrackId, loadedSubtitleCues, subtitleOffsetSec, isPlaying, currentTime]);
+
+  const handleAppearanceChange = useCallback(
+    (next: SubtitleAppearance) => {
+      setSubtitleAppearance(next);
+      saveSubtitleAppearance(next);
+      scheduleHideControls();
+    },
+    [scheduleHideControls],
+  );
+
+  const handleResetAppearance = useCallback(() => {
+    const reset = {...DEFAULT_SUBTITLE_APPEARANCE};
+    setSubtitleAppearance(reset);
+    saveSubtitleAppearance(reset);
+    scheduleHideControls();
+  }, [scheduleHideControls]);
 
   const handleSubtitleButtonClick = useCallback(() => {
     scheduleHideControls();
@@ -2170,10 +2201,18 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   srcLang="pt-BR"
                   label={activeSubtitleTrack.label}
                   onLoad={syncTextTracks}
-                  default
                 />
               )}
             </video>
+
+            {activeSubtitleTrack && !errorState && (
+              <SubtitleOverlay
+                cueTexts={activeCueTexts}
+                appearance={subtitleAppearance}
+                controlsVisible={controlsOverlayVisible}
+                isFullscreen={isFullscreen}
+              />
+            )}
 
             {isLoading && !errorState && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-3.5 pointer-events-none px-6 text-center">
@@ -2373,7 +2412,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
                   {showSubtitleMenu && (
                     <div
-                      className="absolute right-0 bottom-full mb-2.5 w-64 max-w-[calc(100vw-2rem)] max-h-[45svh] overflow-y-auto rounded-[16px] border border-white/[0.1] bg-[#0A0F0D]/95 backdrop-blur-xl p-1.5 shadow-[0_20px_48px_-12px_rgba(0,0,0,0.9)]"
+                      className="absolute right-0 bottom-full mb-2.5 w-72 max-w-[calc(100vw-1.5rem)] max-h-[min(72svh,540px)] overflow-y-auto overscroll-contain rounded-[16px] border border-white/[0.1] bg-[#0A0F0D]/95 backdrop-blur-xl p-1.5 shadow-[0_20px_48px_-12px_rgba(0,0,0,0.9)]"
                       role="menu"
                       aria-label="Opções de legenda"
                     >
@@ -2483,6 +2522,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                           </div>
                         </div>
                       )}
+                      <SubtitleAppearanceSection
+                        appearance={subtitleAppearance}
+                        onChange={handleAppearanceChange}
+                        onReset={handleResetAppearance}
+                      />
                     </div>
                   )}
                 </div>
