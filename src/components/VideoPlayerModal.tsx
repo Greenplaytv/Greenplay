@@ -34,8 +34,11 @@ import type {
   SubtitlesSearchResponse,
 } from '../types/catalog';
 import {
+  buildCleanWebVtt,
   formatSubtitleReasonMessage,
+  parseWebVttCues,
   resolveEffectiveSeasonEpisode,
+  type ParsedWebVttCue,
 } from '../utils/subtitleParsing';
 
 // Keep mpegts.js internal console noise suppressed and never log raw stream URLs
@@ -63,6 +66,7 @@ interface PlayerErrorState {
 }
 
 const FIT_MODE_STORAGE_KEY = 'greenplay_player_fit_mode';
+const SUBTITLE_OFFSET_STORAGE_PREFIX = 'cineva_subtitle_offset_';
 const MAX_LIVE_AUTO_RETRIES = 4;
 const MAX_VOD_AUTO_RETRIES = 2;
 const RETRY_DELAYS_MS = [1200, 2500, 4000, 6000];
@@ -134,6 +138,22 @@ function formatTime(totalSeconds: number): string {
   const s = secs % 60;
   const pad = (n: number) => String(n).padStart(2, '0');
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+function getSubtitleOffsetStorageKey(target: PlayerTarget): string {
+  const rawKey =
+    target.imdbId ||
+    target.tmdbId ||
+    (target.mediaType === 'series' ? target.seriesId || target.id : target.id) ||
+    target.title;
+  return `${SUBTITLE_OFFSET_STORAGE_PREFIX}${String(rawKey || 'default').trim().toLowerCase()}`;
+}
+
+function formatSyncOffsetLabel(offsetSec: number): string {
+  const rounded = Math.round(offsetSec * 10) / 10;
+  const normalized = Object.is(rounded, -0) ? 0 : rounded;
+  const sign = normalized > 0 ? '+' : '';
+  return `${sign}${normalized.toFixed(1).replace('.', ',')}s`;
 }
 
 function redactStreamUrlForLog(rawUrl: string): string {
@@ -394,6 +414,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [activeSubtitleId, setActiveSubtitleId] = useState<string | null>(null);
   const [subtitleStatus, setSubtitleStatus] = useState<'idle' | 'loading' | 'ready' | 'empty'>('idle');
   const [subtitleMessage, setSubtitleMessage] = useState<string | null>(null);
+  const [subtitleOffsetSec, setSubtitleOffsetSec] = useState<number>(0);
+  const [loadedSubtitleCues, setLoadedSubtitleCues] = useState<ParsedWebVttCue[]>([]);
+  const [loadedSubtitleTrackId, setLoadedSubtitleTrackId] = useState<string | null>(null);
+  const [subtitleBlobUrl, setSubtitleBlobUrl] = useState<string | null>(null);
+  const [subtitleCueCount, setSubtitleCueCount] = useState<number | null>(null);
+  const [subtitleTrackLoading, setSubtitleTrackLoading] = useState(false);
+  const [subtitleTrackError, setSubtitleTrackError] = useState<string | null>(null);
+  const subtitleBlobUrlRef = useRef<string | null>(null);
   const subtitleTrackRef = useRef<HTMLTrackElement | null>(null);
   const [introSkipped, setIntroSkipped] = useState(false);
   const [attemptSeed, setAttemptSeed] = useState(0);
@@ -401,6 +429,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const controlsTimerRef = useRef<number | null>(null);
   const targetIdentityKey = `${target.mediaType}:${target.id}:${target.episodeId || ''}:${target.streamUrl || ''}`;
   const subtitleIdentityKey = `${target.mediaType}:${target.id}:${target.seriesId || ''}:${target.imdbId || ''}:${target.tmdbId || ''}:${target.seasonNumber ?? ''}:${target.episodeNumber ?? ''}:${target.title}:${target.originalTitle || ''}:${target.subtitle || ''}:${target.year || ''}`;
+  const subtitleOffsetStorageKey = useMemo(() => getSubtitleOffsetStorageKey(target), [target]);
 
   // Reset retry and resume tracking only when switching to a different movie/episode/channel
   useEffect(() => {
@@ -1410,11 +1439,31 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const currentFitLabel =
     FIT_MODE_OPTIONS.find((opt) => opt.value === fitMode)?.shortLabel || 'Ajustar';
 
+  // Restore saved subtitle sync offset per title
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(subtitleOffsetStorageKey);
+      const parsed = saved !== null ? Number(saved) : 0;
+      if (Number.isFinite(parsed) && Math.abs(parsed) <= 60) {
+        setSubtitleOffsetSec(Math.round(parsed * 10) / 10);
+        return;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    setSubtitleOffsetSec(0);
+  }, [subtitleOffsetStorageKey]);
+
   // Automatically fetch Portuguese WebVTT subtitles without ever blocking or failing playback
   useEffect(() => {
     setSubtitleTracks([]);
     setActiveSubtitleId(null);
     setSubtitleMessage(null);
+    setLoadedSubtitleCues([]);
+    setLoadedSubtitleTrackId(null);
+    setSubtitleCueCount(null);
+    setSubtitleTrackError(null);
+    setSubtitleTrackLoading(false);
     setShowSubtitleMenu(false);
 
     if (
@@ -1585,36 +1634,169 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     return subtitleTracks.find((t) => t.id === activeSubtitleId) || null;
   }, [subtitleTracks, activeSubtitleId]);
 
+  // Fetch the selected WebVTT track as text and parse cues so we verify non-empty content and avoid CORS issues
+  useEffect(() => {
+    if (!activeSubtitleTrack) {
+      setLoadedSubtitleCues([]);
+      setLoadedSubtitleTrackId(null);
+      setSubtitleCueCount(null);
+      setSubtitleTrackError(null);
+      setSubtitleTrackLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    let cancelled = false;
+    setSubtitleTrackLoading(true);
+    setSubtitleTrackError(null);
+    setSubtitleCueCount(null);
+    setLoadedSubtitleCues([]);
+    setLoadedSubtitleTrackId(null);
+
+    const fetchTrackText = async () => {
+      try {
+        const res = await fetch(activeSubtitleTrack.url, {
+          method: 'GET',
+          credentials: 'same-origin',
+          signal: controller.signal,
+        });
+        const rawText = await res.text();
+        if (cancelled) return;
+
+        const cues = parseWebVttCues(rawText);
+        if (!res.ok || cues.length === 0) {
+          setSubtitleCueCount(0);
+          setSubtitleTrackError('Arquivo de legenda vazio ou inválido');
+          setLoadedSubtitleCues([]);
+          setLoadedSubtitleTrackId(activeSubtitleTrack.id);
+          return;
+        }
+
+        setLoadedSubtitleCues(cues);
+        setLoadedSubtitleTrackId(activeSubtitleTrack.id);
+        setSubtitleCueCount(cues.length);
+        setSubtitleTrackError(null);
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setSubtitleCueCount(0);
+        setSubtitleTrackError('Arquivo de legenda vazio ou inválido');
+        setLoadedSubtitleCues([]);
+        setLoadedSubtitleTrackId(activeSubtitleTrack.id);
+      } finally {
+        if (!cancelled) {
+          setSubtitleTrackLoading(false);
+        }
+      }
+    };
+
+    void fetchTrackText();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [activeSubtitleTrack]);
+
+  // Build a fresh WebVTT Blob URL whenever parsed cues or sync offset change
+  useEffect(() => {
+    if (subtitleBlobUrlRef.current) {
+      URL.revokeObjectURL(subtitleBlobUrlRef.current);
+      subtitleBlobUrlRef.current = null;
+    }
+
+    if (
+      !activeSubtitleTrack ||
+      loadedSubtitleTrackId !== activeSubtitleTrack.id ||
+      loadedSubtitleCues.length === 0
+    ) {
+      setSubtitleBlobUrl(null);
+      return;
+    }
+
+    const vttText = buildCleanWebVtt(loadedSubtitleCues, subtitleOffsetSec);
+    const blob = new Blob([vttText], {type: 'text/vtt; charset=utf-8'});
+    const nextUrl = URL.createObjectURL(blob);
+    subtitleBlobUrlRef.current = nextUrl;
+    setSubtitleBlobUrl(nextUrl);
+
+    return () => {
+      if (subtitleBlobUrlRef.current === nextUrl) {
+        URL.revokeObjectURL(nextUrl);
+        subtitleBlobUrlRef.current = null;
+      }
+    };
+  }, [activeSubtitleTrack, loadedSubtitleTrackId, loadedSubtitleCues, subtitleOffsetSec]);
+
+  const controlsOverlayVisible = showControls || showFitMenu || showSubtitleMenu;
+
+  const lastAppliedCueLineRef = useRef<{track: TextTrack | null; line: number; count: number}>({
+    track: null,
+    line: 0,
+    count: 0,
+  });
+
   const syncTextTracks = useCallback(() => {
     const video = videoRef.current;
     if (!video || !video.textTracks) return;
     const trackEl = subtitleTrackRef.current;
+    const shouldShow = Boolean(
+      activeSubtitleTrack && subtitleBlobUrl && loadedSubtitleCues.length > 0,
+    );
+    const targetCueLine = controlsOverlayVisible ? -5 : -2;
+
     for (let i = 0; i < video.textTracks.length; i++) {
       const tt = video.textTracks[i];
       const matchesActive = Boolean(
-        activeSubtitleTrack &&
-          ((trackEl && tt === trackEl.track) ||
-            tt.label === activeSubtitleTrack.label ||
-            tt.language === activeSubtitleTrack.language),
+        shouldShow &&
+          activeSubtitleTrack &&
+          ((trackEl && tt === trackEl.track) || tt.label === activeSubtitleTrack.label),
       );
-      tt.mode = matchesActive ? 'showing' : 'disabled';
+      const nextMode: TextTrackMode = matchesActive ? 'showing' : 'disabled';
+      if (tt.mode !== nextMode) {
+        tt.mode = nextMode;
+      }
+
+      if (matchesActive && tt.cues && tt.cues.length > 0) {
+        const last = lastAppliedCueLineRef.current;
+        if (last.track !== tt || last.line !== targetCueLine || last.count !== tt.cues.length) {
+          for (let j = 0; j < tt.cues.length; j++) {
+            const cue = tt.cues[j] as VTTCue;
+            if (cue && typeof cue.line !== 'undefined') {
+              try {
+                cue.snapToLines = true;
+                cue.line = targetCueLine;
+              } catch {
+                // Ignore browsers with read-only cue line
+              }
+            }
+          }
+          lastAppliedCueLineRef.current = {
+            track: tt,
+            line: targetCueLine,
+            count: tt.cues.length,
+          };
+        }
+      }
     }
-    if (activeSubtitleTrack && trackEl?.track) {
+
+    if (shouldShow && trackEl?.track && trackEl.track.mode !== 'showing') {
       trackEl.track.mode = 'showing';
     }
-  }, [activeSubtitleTrack]);
+  }, [activeSubtitleTrack, subtitleBlobUrl, loadedSubtitleCues.length, controlsOverlayVisible]);
 
-  // Keep native HTML5 TextTrack mode synchronized across load, addtrack, fullscreen & mobile browsers
+  // Keep native HTML5 TextTrack mode and cue vertical position synchronized
   useEffect(() => {
     const video = videoRef.current;
     syncTextTracks();
-    const timer1 = window.setTimeout(syncTextTracks, 150);
-    const timer2 = window.setTimeout(syncTextTracks, 600);
+    const timer1 = window.setTimeout(syncTextTracks, 120);
+    const timer2 = window.setTimeout(syncTextTracks, 500);
 
     if (video && video.textTracks) {
       video.textTracks.addEventListener('addtrack', syncTextTracks);
       video.addEventListener('loadedmetadata', syncTextTracks);
       video.addEventListener('playing', syncTextTracks);
+      video.addEventListener('timeupdate', syncTextTracks);
     }
 
     return () => {
@@ -1624,9 +1806,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         video.textTracks.removeEventListener('addtrack', syncTextTracks);
         video.removeEventListener('loadedmetadata', syncTextTracks);
         video.removeEventListener('playing', syncTextTracks);
+        video.removeEventListener('timeupdate', syncTextTracks);
       }
     };
-  }, [syncTextTracks, subtitleTracks, hasActiveSource, isFullscreen]);
+  }, [syncTextTracks, subtitleBlobUrl, subtitleTracks, hasActiveSource, isFullscreen]);
 
   const handleSubtitleButtonClick = useCallback(() => {
     scheduleHideControls();
@@ -1642,6 +1825,26 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       scheduleHideControls();
     },
     [scheduleHideControls],
+  );
+
+  const handleAdjustSubtitleOffset = useCallback(
+    (deltaSec: number) => {
+      setSubtitleOffsetSec((prev) => {
+        const next = deltaSec === 0 ? 0 : Math.min(60, Math.max(-60, Math.round((prev + deltaSec) * 10) / 10));
+        try {
+          if (next === 0) {
+            window.localStorage.removeItem(subtitleOffsetStorageKey);
+          } else {
+            window.localStorage.setItem(subtitleOffsetStorageKey, String(next));
+          }
+        } catch {
+          // Ignore storage errors
+        }
+        return next;
+      });
+      scheduleHideControls();
+    },
+    [subtitleOffsetStorageKey, scheduleHideControls],
   );
 
   const seekPercent =
@@ -1775,13 +1978,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               }}
               className={`w-full h-full max-w-full max-h-full ${videoFitClass}`}
             >
-              {activeSubtitleTrack && (
+              {activeSubtitleTrack && subtitleBlobUrl && (
                 <track
                   ref={subtitleTrackRef}
-                  key={activeSubtitleTrack.id}
+                  key={`${activeSubtitleTrack.id}:${subtitleOffsetSec.toFixed(1)}`}
                   kind="subtitles"
-                  src={activeSubtitleTrack.url}
-                  srcLang={activeSubtitleTrack.language}
+                  src={subtitleBlobUrl}
+                  srcLang="pt-BR"
                   label={activeSubtitleTrack.label}
                   onLoad={syncTextTracks}
                   default
@@ -2024,27 +2227,84 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       )}
 
                       {subtitleTracks.map((track) => {
-                        const active = activeSubtitleTrack?.id === track.id;
+                        const selected = activeSubtitleTrack?.id === track.id;
+                        const loadedOk =
+                          selected &&
+                          loadedSubtitleTrackId === track.id &&
+                          subtitleCueCount !== null &&
+                          subtitleCueCount > 0;
+                        const loadedEmpty =
+                          selected &&
+                          loadedSubtitleTrackId === track.id &&
+                          Boolean(subtitleTrackError);
+                        const trackLabelWithCount = loadedOk
+                          ? `${track.label} · ${subtitleCueCount} ${subtitleCueCount === 1 ? 'fala' : 'falas'}`
+                          : track.label;
+
                         return (
-                          <button
-                            key={track.id}
-                            type="button"
-                            role="menuitemradio"
-                            aria-checked={active}
-                            onClick={() => handleSelectSubtitle(track.id)}
-                            className={`w-full min-h-[42px] px-2.5 py-2 rounded-[10px] flex items-center justify-between gap-2 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] ${
-                              active
-                                ? 'bg-[rgba(var(--cineva-accent-rgb),0.15)] text-[var(--cineva-accent-light)]'
-                                : 'text-[#F5F7F5] hover:bg-white/[0.06]'
-                            }`}
-                          >
-                            <span className="truncate">{track.label}</span>
-                            {active && (
-                              <Check className="h-3.5 w-3.5 text-[var(--cineva-accent-light)] shrink-0" />
+                          <div key={track.id}>
+                            <button
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={loadedOk}
+                              onClick={() => handleSelectSubtitle(track.id)}
+                              className={`w-full min-h-[42px] px-2.5 py-2 rounded-[10px] flex items-center justify-between gap-2 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)] ${
+                                selected && !loadedEmpty
+                                  ? 'bg-[rgba(var(--cineva-accent-rgb),0.15)] text-[var(--cineva-accent-light)]'
+                                  : loadedEmpty
+                                    ? 'bg-amber-500/10 text-amber-300'
+                                    : 'text-[#F5F7F5] hover:bg-white/[0.06]'
+                              }`}
+                            >
+                              <span className="truncate">{trackLabelWithCount}</span>
+                              {selected && subtitleTrackLoading ? (
+                                <span className="text-[10px] text-[#A7B3AB] shrink-0">...</span>
+                              ) : loadedOk ? (
+                                <Check className="h-3.5 w-3.5 text-[var(--cineva-accent-light)] shrink-0" />
+                              ) : null}
+                            </button>
+                            {loadedEmpty && (
+                              <div className="px-2.5 pt-1 pb-1.5 text-[11px] text-amber-300/90">
+                                {subtitleTrackError}
+                              </div>
                             )}
-                          </button>
+                          </div>
                         );
                       })}
+
+                      {subtitleTracks.length > 0 && activeSubtitleTrack && (
+                        <div className="mt-1.5 pt-1.5 border-t border-white/[0.08] px-2 pb-1">
+                          <div className="flex items-center justify-between gap-2 mb-1.5">
+                            <span className="text-[11px] font-medium text-[#A7B3AB]">
+                              Sincronia
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleAdjustSubtitleOffset(0)}
+                              title="Zerar atraso da legenda"
+                              className="font-mono text-[11px] tabular-nums text-[#F5F7F5] hover:text-[var(--cineva-accent-light)] transition-colors cursor-pointer"
+                            >
+                              {formatSyncOffsetLabel(subtitleOffsetSec)}
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleAdjustSubtitleOffset(-0.5)}
+                              className="min-h-[38px] rounded-[10px] border border-white/[0.1] bg-white/[0.06] hover:bg-white/[0.14] text-[#F5F7F5] font-mono text-xs font-semibold tabular-nums transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)]"
+                            >
+                              -0,5s
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleAdjustSubtitleOffset(0.5)}
+                              className="min-h-[38px] rounded-[10px] border border-white/[0.1] bg-white/[0.06] hover:bg-white/[0.14] text-[#F5F7F5] font-mono text-xs font-semibold tabular-nums transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)]"
+                            >
+                              +0,5s
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

@@ -68,8 +68,8 @@ export function extractSeasonEpisodeFromText(text?: string | null): ExtractedEpi
     };
   }
 
-  // 2) "S01E02" / "S1 E2" / "S01.E02" / "S01-E02"
-  const sxe = input.match(/\bS(\d{1,3})[\s._·-]*E(\d{1,4})\b/i);
+  // 2) "S01E02" / "S1 E2" / "S01.E02" / "S01_E02" / "_S01E02_"
+  const sxe = input.match(/(?:^|[^a-zA-Z0-9])S(\d{1,3})[\s._·-]*E(\d{1,4})(?=$|[^a-zA-Z0-9])/i);
   if (sxe) {
     return {
       season: Number(sxe[1]),
@@ -77,8 +77,8 @@ export function extractSeasonEpisodeFromText(text?: string | null): ExtractedEpi
     };
   }
 
-  // 3) "T1 E2" / "T01E02" / "T01 · E02" / "T01 - E02"
-  const txe = input.match(/\bT(\d{1,3})[\s._·-]*E(\d{1,4})\b/i);
+  // 3) "T1 E2" / "T01E02" / "T01 · E02" / "T01 - E02" / "_T01E02_"
+  const txe = input.match(/(?:^|[^a-zA-Z0-9])T(\d{1,3})[\s._·-]*E(\d{1,4})(?=$|[^a-zA-Z0-9])/i);
   if (txe) {
     return {
       season: Number(txe[1]),
@@ -86,8 +86,8 @@ export function extractSeasonEpisodeFromText(text?: string | null): ExtractedEpi
     };
   }
 
-  // 4) "1x02" / "01X02"
-  const numx = input.match(/\b(\d{1,3})\s*[xX]\s*(\d{1,4})\b/);
+  // 4) "1x02" / "01X02" / "_1x02_"
+  const numx = input.match(/(?:^|[^a-zA-Z0-9])(\d{1,3})\s*[xX]\s*(\d{1,4})(?=$|[^a-zA-Z0-9])/);
   if (numx) {
     return {
       season: Number(numx[1]),
@@ -96,16 +96,46 @@ export function extractSeasonEpisodeFromText(text?: string | null): ExtractedEpi
   }
 
   // 5) Fallback: single season or single episode marker
-  const onlySeason = input.match(/(?:temporada|temp\.?|season)\s*(\d{1,3})\b|\bT(\d{1,3})\b/i);
-  const onlyEp = input.match(/(?:epis[oó]dio|ep\.?|episode)\s*(\d{1,4})\b|\bE(\d{1,4})\b/i);
+  const onlySeason = input.match(
+    /(?:temporada|temp\.?|season)\s*(\d{1,3})(?=$|[^a-zA-Z0-9])|(?:^|[^a-zA-Z0-9])T(\d{1,3})(?=$|[^a-zA-Z0-9])|(?:^|[^a-zA-Z0-9])S(\d{1,3})(?=$|[^a-zA-Z0-9])/i,
+  );
+  const onlyEp = input.match(
+    /(?:epis[oó]dio|ep\.?|episode)\s*(\d{1,4})(?=$|[^a-zA-Z0-9])|(?:^|[^a-zA-Z0-9])E(\d{1,4})(?=$|[^a-zA-Z0-9])/i,
+  );
 
-  const season = onlySeason ? Number(onlySeason[1] || onlySeason[2]) : undefined;
+  const season = onlySeason ? Number(onlySeason[1] || onlySeason[2] || onlySeason[3]) : undefined;
   const episode = onlyEp ? Number(onlyEp[1] || onlyEp[2]) : undefined;
 
   return {
     season: season && Number.isFinite(season) && season > 0 ? season : undefined,
     episode: episode && Number.isFinite(episode) && episode > 0 ? episode : undefined,
   };
+}
+
+/**
+ * Returns true when a release/file name describes a full-season pack or episode range
+ * rather than a single episode subtitle file.
+ */
+export function isSeasonPackText(text?: string | null): boolean {
+  const input = String(text || '').trim();
+  if (!input) return false;
+  if (
+    /(?:full[\s._-]*season|season[\s._-]*pack|complete[\s._-]*season|temporada[\s._-]*completa|all[\s._-]*episodes|\bpack\b)/i.test(
+      input,
+    )
+  ) {
+    return true;
+  }
+  // Range like E01-E08, E01-08, S02E01-E08, 01-08 after season marker
+  if (/E\d{1,3}[\s._-]*-[\s._-]*E?\d{1,3}(?=$|[^a-zA-Z0-9])/i.test(input)) {
+    return true;
+  }
+  // "Complete" paired with season marker and no specific episode
+  if (/\bcomplete\b/i.test(input) && /(?:season|temporada|(?:^|[^a-zA-Z0-9])S\d{1,3}(?=$|[^a-zA-Z0-9]))/i.test(input)) {
+    const parsed = extractSeasonEpisodeFromText(input);
+    if (!parsed.episode) return true;
+  }
+  return false;
 }
 
 export function resolveEffectiveSeasonEpisode(params: {
@@ -173,3 +203,161 @@ export function formatSubtitleReasonMessage(
       return 'Sem legenda em português';
   }
 }
+
+export interface ParsedWebVttCue {
+  startMs: number;
+  endMs: number;
+  text: string;
+}
+
+function parseTimestampToMs(raw: string): number | null {
+  const cleaned = raw.trim().replace(',', '.');
+  // Support HH:MM:SS.mmm, H:MM:SS.mmm, HH:MM:SS.mm, or MM:SS.mmm
+  const hms = cleaned.match(/^(\d{1,2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?$/);
+  if (hms) {
+    const hh = Number(hms[1]);
+    const mm = Number(hms[2]);
+    const ss = Number(hms[3]);
+    if (mm >= 60 || ss >= 60) return null;
+    const msStr = (hms[4] || '0').padEnd(3, '0').slice(0, 3);
+    return hh * 3600000 + mm * 60000 + ss * 1000 + Number(msStr);
+  }
+  const ms = cleaned.match(/^(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?$/);
+  if (ms) {
+    const mm = Number(ms[1]);
+    const ss = Number(ms[2]);
+    if (ss >= 60) return null;
+    const fracStr = (ms[3] || '0').padEnd(3, '0').slice(0, 3);
+    return mm * 60000 + ss * 1000 + Number(fracStr);
+  }
+  return null;
+}
+
+export function formatMsAsVttTimestamp(ms: number): string {
+  const safe = Math.max(0, Math.round(ms));
+  const hh = Math.floor(safe / 3600000);
+  const mm = Math.floor((safe % 3600000) / 60000);
+  const ss = Math.floor((safe % 60000) / 1000);
+  const mmm = safe % 1000;
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}.${String(mmm).padStart(3, '0')}`;
+}
+
+function sanitizeCueText(raw: string): string {
+  let text = raw
+    // Remove ASS/SSA override blocks like {\an8}, {\pos(...)}, {\i1}
+    .replace(/\{[^}]*\}/g, '')
+    // Replace non-breaking control chars (except newlines/tabs)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    // Strip dangerous container tags with their contents if ever present
+    .replace(/<(script|style|iframe|object|embed)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    // Convert <br> to newline
+    .replace(/<br\s*\/?>/gi, '\n')
+    // Strip all HTML/XML tags except safe WebVTT inline formatting (<i>, <b>, <u>)
+    .replace(/<\/?([a-zA-Z0-9-]+)(?:\s+[^>]*)?>/g, (full, tag: string) => {
+      const lower = tag.toLowerCase();
+      if (lower === 'i' || lower === 'b' || lower === 'u') {
+        return full.startsWith('</') ? `</${lower}>` : `<${lower}>`;
+      }
+      return '';
+    });
+
+  // Remove orphaned lines that are empty whitespace and trim
+  text = text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .join('\n')
+    .trim();
+
+  return text;
+}
+
+/**
+ * Parses SRT or WebVTT text into clean, validated cues:
+ * strips BOM, sequence numbers, NOTE/STYLE blocks, invalid timestamps, and unsafe markup.
+ */
+export function parseWebVttCues(raw: string): ParsedWebVttCue[] {
+  const normalized = String(raw || '')
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .trim();
+
+  if (!normalized) return [];
+
+  const blocks = normalized.split(/\n{2,}/);
+  const cues: ParsedWebVttCue[] = [];
+
+  for (const block of blocks) {
+    const rawLines = block.split('\n').map((l) => l.replace(/\uFEFF/g, '').trimEnd());
+    if (rawLines.length === 0) continue;
+
+    const firstTrimmed = rawLines[0].trim();
+    if (!firstTrimmed) continue;
+    if (/^(?:WEBVTT|NOTE|STYLE|REGION)\b/i.test(firstTrimmed)) {
+      continue;
+    }
+
+    // Find the timing arrow line (skipping SRT numeric sequence numbers or cue identifiers)
+    let timingIdx = -1;
+    for (let i = 0; i < Math.min(rawLines.length, 3); i++) {
+      if (rawLines[i].includes('-->')) {
+        timingIdx = i;
+        break;
+      }
+    }
+    if (timingIdx === -1) continue;
+
+    const timingLine = rawLines[timingIdx].trim();
+    const arrowIdx = timingLine.indexOf('-->');
+    if (arrowIdx === -1) continue;
+
+    const leftPart = timingLine.slice(0, arrowIdx).trim();
+    const rightTokens = timingLine
+      .slice(arrowIdx + 3)
+      .trim()
+      .split(/\s+/);
+    const rightPart = rightTokens[0] || '';
+
+    const startMs = parseTimestampToMs(leftPart);
+    const endMs = parseTimestampToMs(rightPart);
+    if (startMs === null || endMs === null || endMs <= startMs) {
+      continue;
+    }
+
+    const bodyText = sanitizeCueText(rawLines.slice(timingIdx + 1).join('\n'));
+    if (!bodyText) continue;
+
+    cues.push({startMs, endMs, text: bodyText});
+  }
+
+  cues.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
+  return cues;
+}
+
+/**
+ * Serializes validated cues into standards-compliant WebVTT with optional sync offset in seconds.
+ */
+export function buildCleanWebVtt(cues: ParsedWebVttCue[], offsetSeconds = 0): string {
+  const shiftMs = Math.round((Number.isFinite(offsetSeconds) ? offsetSeconds : 0) * 1000);
+  const out: string[] = [];
+
+  for (const cue of cues) {
+    const startMs = cue.startMs + shiftMs;
+    const endMs = cue.endMs + shiftMs;
+    if (endMs <= 0) continue;
+    const clampedStart = Math.max(0, startMs);
+    if (endMs <= clampedStart) continue;
+    out.push(
+      `${formatMsAsVttTimestamp(clampedStart)} --> ${formatMsAsVttTimestamp(endMs)}\n${cue.text}`,
+    );
+  }
+
+  if (out.length === 0) return 'WEBVTT\n\n';
+  return `WEBVTT\n\n${out.join('\n\n')}\n`;
+}
+
+export function countWebVttCues(raw: string): number {
+  return parseWebVttCues(raw).length;
+}
+

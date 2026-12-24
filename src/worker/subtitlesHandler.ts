@@ -5,9 +5,12 @@ import type {
   SubtitlesSearchResponse,
 } from '../types/catalog';
 import {
+  buildCleanWebVtt,
   cleanMediaTitle,
   extractYearFromText,
   formatSubtitleReasonMessage,
+  isSeasonPackText,
+  parseWebVttCues,
   resolveEffectiveSeasonEpisode,
 } from '../utils/subtitleParsing';
 
@@ -468,7 +471,7 @@ function assTimeToMs(ts: string): number {
   );
 }
 
-function assToWebVtt(raw: string): string {
+function assToWebVttCues(raw: string): Array<{startMs: number; endMs: number; text: string}> {
   const lines = raw
     .replace(/^\uFEFF/, '')
     .replace(/\r\n/g, '\n')
@@ -477,7 +480,7 @@ function assToWebVtt(raw: string): string {
 
   let inEvents = false;
   let formatCols: string[] = [];
-  const cues: Array<{startMs: number; start: string; end: string; text: string}> = [];
+  const cues: Array<{startMs: number; endMs: number; text: string}> = [];
 
   for (const line of lines) {
     const trimmed = line.trim();
@@ -520,6 +523,10 @@ function assToWebVtt(raw: string): string {
       const end = formatAssTimestamp(parts[endIdx] || '');
       if (!start || !end) continue;
 
+      const startMs = assTimeToMs(start);
+      const endMs = assTimeToMs(end);
+      if (endMs <= startMs) continue;
+
       const text = (parts[textIdx] || '')
         .replace(/\{[^}]*\}/g, '')
         .replace(/\\[Nn]/g, '\n')
@@ -527,44 +534,29 @@ function assToWebVtt(raw: string): string {
         .trim();
       if (!text) continue;
 
-      cues.push({startMs: assTimeToMs(start), start, end, text});
+      cues.push({startMs, endMs, text});
     }
   }
 
-  if (cues.length === 0) return 'WEBVTT\n\n';
-  cues.sort((a, b) => a.startMs - b.startMs);
-  return `WEBVTT\n\n${cues.map((c) => `${c.start} --> ${c.end}\n${c.text}`).join('\n\n')}\n`;
+  cues.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
+  return cues;
 }
 
-function srtToWebVtt(raw: string): string {
-  const normalized = raw
-    .replace(/^\uFEFF/, '')
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n')
-    .trim();
-
-  if (!normalized) return 'WEBVTT\n\n';
-  if (/^WEBVTT\b/i.test(normalized)) {
-    return `${normalized}\n`;
-  }
-
-  const converted = normalized
-    .replace(
-      /(\d{1,2}:\d{2}:\d{2}),(\d{3})(\s*-->\s*\d{1,2}:\d{2}:\d{2}),(\d{3})/g,
-      (_, s1: string, s2: string, mid: string, e2: string) =>
-        `${s1.length === 7 ? `0${s1}` : s1}.${s2}${mid}.${e2}`,
-    )
-    .replace(/\{\\[^}]*\}/g, '');
-
-  return `WEBVTT\n\n${converted}\n`;
-}
-
-function convertSubtitleToWebVtt(rawText: string, fileName = ''): string {
+function convertSubtitleToWebVtt(
+  rawText: string,
+  fileName = '',
+): {vtt: string; cueCount: number} {
   const lower = fileName.toLowerCase();
-  if (lower.endsWith('.ass') || lower.endsWith('.ssa') || /^\[Script Info\]/i.test(rawText.trimStart())) {
-    return assToWebVtt(rawText);
-  }
-  return srtToWebVtt(rawText);
+  const isAss =
+    lower.endsWith('.ass') ||
+    lower.endsWith('.ssa') ||
+    /^\[Script Info\]/i.test(rawText.trimStart());
+
+  const cues = isAss ? assToWebVttCues(rawText) : parseWebVttCues(rawText);
+  return {
+    vtt: buildCleanWebVtt(cues, 0),
+    cueCount: cues.length,
+  };
 }
 
 function looksLikeErrorBody(text: string): boolean {
@@ -745,14 +737,14 @@ async function extractSubtitleFromZip(
 
   if (subtitleEntries.length === 0) return null;
 
-  // If this looks like a multi-episode pack and nothing matched the requested episode, refuse wrong episode
-  if (
-    targetSeason !== undefined &&
-    targetEpisode !== undefined &&
-    subtitleEntries.length > 1 &&
-    subtitleEntries[0].score < 50
-  ) {
-    return null;
+  // Reject mismatched episodes (even on single-file zips) and multi-episode packs with no match
+  if (targetSeason !== undefined && targetEpisode !== undefined) {
+    if (subtitleEntries[0].score < 0) {
+      return null;
+    }
+    if (subtitleEntries.length > 1 && subtitleEntries[0].score < 50) {
+      return null;
+    }
   }
 
   const chosen = subtitleEntries[0].entry;
@@ -1194,7 +1186,9 @@ function expandSubdlCandidates(
           ? item.episode
           : undefined;
 
-    // Inspect unpack_files for season packs when available
+    const itemIsSeasonPack = Boolean(item.full_season) || isSeasonPackText(releaseName);
+
+    // Inspect unpack_files for season packs when available (exact season & episode match only)
     if (Array.isArray(item.unpack_files) && item.unpack_files.length > 0) {
       let matchedUnpacked = false;
       for (let j = 0; j < item.unpack_files.length; j++) {
@@ -1203,41 +1197,41 @@ function expandSubdlCandidates(
         const safeUrl = isAllowedSubdlUrl(uf.url);
         if (!safeUrl) continue;
 
-        const ufName = String(uf.file_name || uf.filename || uf.name || releaseName).trim();
+        const ufName = String(uf.file_name || uf.filename || uf.name || '').trim();
         const parsedUf = resolveEffectiveSeasonEpisode({
           seasonNumber: uf.season_number ?? uf.season ?? itemSeason,
           episodeNumber: uf.episode_number ?? uf.episode,
-          texts: [ufName],
+          texts: [ufName, releaseName],
         });
 
-        if (targetSeason !== undefined && parsedUf.season !== undefined && parsedUf.season !== targetSeason) {
-          continue;
-        }
-        if (targetEpisode !== undefined && parsedUf.episode !== undefined && parsedUf.episode !== targetEpisode) {
-          continue;
-        }
-        if (targetEpisode !== undefined && parsedUf.episode === targetEpisode) {
+        if (targetSeason !== undefined && targetEpisode !== undefined) {
+          if (parsedUf.season !== targetSeason || parsedUf.episode !== targetEpisode) {
+            continue;
+          }
           matchedUnpacked = true;
           out.push({
             id: `${baseId}-u${j}`,
             url: safeUrl.toString(),
             lang: lang || DEFAULT_LANGUAGE,
             displayName,
-            releaseName: ufName,
+            releaseName: ufName || releaseName,
             isHearingImpaired: isHi,
             isFullSeason: false,
             isUnpackedFile: true,
-            season: parsedUf.season ?? targetSeason,
-            episode: parsedUf.episode ?? targetEpisode,
+            season: parsedUf.season,
+            episode: parsedUf.episode,
             rating,
           });
-        } else if (targetEpisode === undefined) {
+        } else {
+          if (targetSeason !== undefined && parsedUf.season !== undefined && parsedUf.season !== targetSeason) {
+            continue;
+          }
           out.push({
             id: `${baseId}-u${j}`,
             url: safeUrl.toString(),
             lang: lang || DEFAULT_LANGUAGE,
             displayName,
-            releaseName: ufName,
+            releaseName: ufName || releaseName,
             isHearingImpaired: isHi,
             isFullSeason: false,
             isUnpackedFile: true,
@@ -1247,19 +1241,29 @@ function expandSubdlCandidates(
           });
         }
       }
-      if (matchedUnpacked) continue;
+      if (matchedUnpacked || itemIsSeasonPack) continue;
+    }
+
+    // Never treat a full-season pack zip as a single episode subtitle
+    if (itemIsSeasonPack) {
+      continue;
     }
 
     if (!item.url) continue;
     const safeUrl = isAllowedSubdlUrl(item.url);
     if (!safeUrl) continue;
 
-    // For individual episode entries, skip obvious mismatches
-    if (!item.full_season && targetSeason !== undefined && targetEpisode !== undefined) {
+    // For individual episode requests, confirm season and episode match release/file name or metadata
+    if (targetSeason !== undefined && targetEpisode !== undefined) {
       const parsedItem = resolveEffectiveSeasonEpisode({
         seasonNumber: itemSeason,
         episodeNumber: itemEpisode,
-        texts: [releaseName],
+        texts: [
+          String(item.file_name || ''),
+          String(item.name || ''),
+          String(item.release_name || ''),
+          String(item.display || ''),
+        ],
       });
       if (parsedItem.season !== undefined && parsedItem.season !== targetSeason) {
         continue;
@@ -1267,6 +1271,24 @@ function expandSubdlCandidates(
       if (parsedItem.episode !== undefined && parsedItem.episode !== targetEpisode) {
         continue;
       }
+      // Require exact season + episode confirmation when the release/metadata names either one
+      if (parsedItem.episode !== targetEpisode) {
+        continue;
+      }
+      out.push({
+        id: baseId,
+        url: safeUrl.toString(),
+        lang: lang || DEFAULT_LANGUAGE,
+        displayName,
+        releaseName,
+        isHearingImpaired: isHi,
+        isFullSeason: false,
+        isUnpackedFile: false,
+        season: parsedItem.season ?? targetSeason,
+        episode: parsedItem.episode,
+        rating,
+      });
+      continue;
     }
 
     out.push({
@@ -1276,10 +1298,10 @@ function expandSubdlCandidates(
       displayName,
       releaseName,
       isHearingImpaired: isHi,
-      isFullSeason: Boolean(item.full_season),
+      isFullSeason: false,
       isUnpackedFile: false,
-      season: itemSeason ?? targetSeason,
-      episode: item.full_season ? targetEpisode : (itemEpisode ?? targetEpisode),
+      season: itemSeason,
+      episode: itemEpisode,
       rating,
     });
   }
@@ -1394,19 +1416,23 @@ async function handleSubtitleVttProxy(
   }
 
   const cacheKey = isSubdl
-    ? `subdl-vtt-v1:${allowedUrl.hostname}${allowedUrl.pathname}${allowedUrl.search}:s${payload.season ?? ''}:e${payload.episode ?? ''}`
-    : `vtt-v2:${allowedUrl.hostname}${allowedUrl.pathname}${allowedUrl.search}`;
+    ? `subdl-vtt-v2:${allowedUrl.hostname}${allowedUrl.pathname}${allowedUrl.search}:s${payload.season ?? ''}:e${payload.episode ?? ''}`
+    : `vtt-v3:${allowedUrl.hostname}${allowedUrl.pathname}${allowedUrl.search}`;
 
   const cachedVtt = await readCacheText(cacheKey);
   if (cachedVtt) {
-    return new Response(cachedVtt, {
-      status: 200,
-      headers: {
-        'Content-Type': 'text/vtt; charset=utf-8',
-        'Cache-Control': `public, max-age=${VTT_CACHE_TTL_SEC}`,
-        'X-Cineva-Subtitle-Cache': 'HIT',
-      },
-    });
+    const cachedCueCount = parseWebVttCues(cachedVtt).length;
+    if (cachedCueCount > 0) {
+      return new Response(cachedVtt, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/vtt; charset=utf-8',
+          'Cache-Control': `public, max-age=${VTT_CACHE_TTL_SEC}`,
+          'X-Cineva-Subtitle-Cache': 'HIT',
+          'X-Cineva-Subtitle-Cues': String(cachedCueCount),
+        },
+      });
+    }
   }
 
   const fetchUrl = new URL(allowedUrl.toString());
@@ -1510,11 +1536,19 @@ async function handleSubtitleVttProxy(
       });
     }
 
-    const vttText = convertSubtitleToWebVtt(rawText, fileName);
-    if (vttText.trim().length <= 10) {
+    const {vtt: vttText, cueCount} = convertSubtitleToWebVtt(rawText, fileName);
+    if (cueCount === 0) {
+      console.warn('[Cineva Legendas] Arquivo de legenda vazio ou inválido', {
+        provider: isSubdl ? 'subdl' : 'wyzie',
+        fileName: fileName.slice(0, 80),
+      });
       return new Response('WEBVTT\n\n', {
-        status: 404,
-        headers: {'Content-Type': 'text/vtt; charset=utf-8', 'Cache-Control': 'no-store'},
+        status: 422,
+        headers: {
+          'Content-Type': 'text/vtt; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Cineva-Subtitle-Cues': '0',
+        },
       });
     }
 
@@ -1531,6 +1565,7 @@ async function handleSubtitleVttProxy(
         'Content-Type': 'text/vtt; charset=utf-8',
         'Cache-Control': `public, max-age=${VTT_CACHE_TTL_SEC}`,
         'X-Cineva-Subtitle-Cache': 'MISS',
+        'X-Cineva-Subtitle-Cues': String(cueCount),
       },
     });
   } catch (err) {
@@ -1775,7 +1810,7 @@ export async function handleSubtitlesSearchRequest(
   }
 
   // Single movie or episode lookup via SubDL
-  const itemCacheKey = `subdl-v2:${mediaId}:s${season ?? ''}:e${episode ?? ''}:${language.toLowerCase()}`;
+  const itemCacheKey = `subdl-v3:${mediaId}:s${season ?? ''}:e${episode ?? ''}:${language.toLowerCase()}`;
   const cachedItem = await readCacheJson<SubtitlesSearchResponse>(itemCacheKey);
   if (cachedItem) {
     return jsonResponse({...cachedItem, cached: true}, 200, 3600);
