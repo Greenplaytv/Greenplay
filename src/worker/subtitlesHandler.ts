@@ -25,6 +25,7 @@ interface SubtitleProxyTokenPayload {
   url: string;
   lang: string;
   provider?: 'subdl' | 'wyzie';
+  mediaId?: string;
   season?: number;
   episode?: number;
   exp: number;
@@ -287,24 +288,76 @@ function redactSecret(text: string, apiKey?: string): string {
   return out.replace(/\s+/g, ' ').trim().slice(0, 220);
 }
 
+const BROWSER_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+
+function isSubdlHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return (
+    host === 'dl.subdl.com' ||
+    host === 'api.subdl.com' ||
+    host === 'subdl.com' ||
+    host.endsWith('.subdl.com')
+  );
+}
+
+function isBlockedPrivateHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    !host ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host === '::1' ||
+    host.startsWith('fe80:') ||
+    host.startsWith('fc') ||
+    host.startsWith('fd')
+  ) {
+    return true;
+  }
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const a = Number(ipv4[1]);
+    const b = Number(ipv4[2]);
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function isAllowedSubdlUrl(rawUrl: string): URL | null {
   try {
     const trimmed = rawUrl.trim();
     if (!trimmed) return null;
-    const parsed = trimmed.startsWith('/')
-      ? new URL(trimmed, SUBDL_DL_BASE)
-      : new URL(trimmed);
+    if (trimmed.startsWith('//')) return null;
+    const isAbsolute = /^https?:\/\//i.test(trimmed);
+    const parsed = isAbsolute
+      ? new URL(trimmed)
+      : new URL(trimmed.startsWith('/') ? trimmed : `/${trimmed}`, SUBDL_DL_BASE);
     if (parsed.protocol !== 'https:') return null;
-    const host = parsed.hostname.toLowerCase();
-    if (
-      host === 'dl.subdl.com' ||
-      host === 'api.subdl.com' ||
-      host === 'subdl.com' ||
-      host.endsWith('.subdl.com')
-    ) {
-      return parsed;
-    }
+    if (!isSubdlHost(parsed.hostname)) return null;
+    return parsed;
+  } catch {
     return null;
+  }
+}
+
+function isSafeHttpsRedirectUrl(rawUrl: string, allowExternalHost: boolean): URL | null {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return null;
+    if (isBlockedPrivateHost(parsed.hostname)) return null;
+    if (!allowExternalHost && !isSubdlHost(parsed.hostname)) return null;
+    return parsed;
   } catch {
     return null;
   }
@@ -1331,6 +1384,7 @@ async function buildSubdlTracks(
   apiKey: string,
   targetSeason?: number,
   targetEpisode?: number,
+  mediaId?: string,
 ): Promise<SubtitleTrack[]> {
   const ranked = rankSubdlCandidates(candidates);
   const seen = new Set<string>();
@@ -1362,6 +1416,7 @@ async function buildSubdlTracks(
       url: safeUrl.toString(),
       lang: c.lang || DEFAULT_LANGUAGE,
       provider: 'subdl',
+      mediaId,
       season: c.isFullSeason ? targetSeason : c.season,
       episode: c.isFullSeason ? targetEpisode : c.episode,
       exp,
@@ -1381,6 +1436,22 @@ async function buildSubdlTracks(
   return tracks;
 }
 
+function subtitleErrorResponse(
+  status: number,
+  diagnostic: string,
+): Response {
+  const safeDiag = diagnostic.replace(/[\r\n]+/g, ' ').trim().slice(0, 120);
+  return new Response('WEBVTT\n\n', {
+    status,
+    headers: {
+      'Content-Type': 'text/vtt; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Cineva-Subtitle-Cues': '0',
+      'X-Cineva-Subtitle-Error': safeDiag,
+    },
+  });
+}
+
 async function handleSubtitleVttProxy(
   url: URL,
   env: SubtitlesEnv,
@@ -1388,18 +1459,12 @@ async function handleSubtitleVttProxy(
 ): Promise<Response> {
   const st = url.searchParams.get('st') || '';
   if (!st || st.length > 4096) {
-    return new Response('WEBVTT\n\n', {
-      status: 404,
-      headers: {'Content-Type': 'text/vtt; charset=utf-8'},
-    });
+    return subtitleErrorResponse(404, 'busca ok, download falhou (token inválido)');
   }
 
   const payload = await helpers.decryptToken<SubtitleProxyTokenPayload>(st);
   if (!payload?.url) {
-    return new Response('WEBVTT\n\n', {
-      status: 404,
-      headers: {'Content-Type': 'text/vtt; charset=utf-8'},
-    });
+    return subtitleErrorResponse(404, 'busca ok, download falhou (token expirado)');
   }
 
   const isSubdl =
@@ -1409,14 +1474,13 @@ async function handleSubtitleVttProxy(
     : isAllowedWyzieUrl(payload.url);
 
   if (!allowedUrl) {
-    return new Response('WEBVTT\n\n', {
-      status: 400,
-      headers: {'Content-Type': 'text/vtt; charset=utf-8'},
-    });
+    return subtitleErrorResponse(400, 'busca ok, download falhou (endereço inválido)');
   }
 
   const cacheKey = isSubdl
-    ? `subdl-vtt-v2:${allowedUrl.hostname}${allowedUrl.pathname}${allowedUrl.search}:s${payload.season ?? ''}:e${payload.episode ?? ''}`
+    ? payload.mediaId
+      ? `subdl-vtt-v3:${payload.mediaId}:s${payload.season ?? ''}:e${payload.episode ?? ''}:${normalizeLangCode(payload.lang) || 'pt'}`
+      : `subdl-vtt-v3:${allowedUrl.hostname}${allowedUrl.pathname}${allowedUrl.search}:s${payload.season ?? ''}:e${payload.episode ?? ''}`
     : `vtt-v3:${allowedUrl.hostname}${allowedUrl.pathname}${allowedUrl.search}`;
 
   const cachedVtt = await readCacheText(cacheKey);
@@ -1437,7 +1501,8 @@ async function handleSubtitleVttProxy(
 
   const fetchUrl = new URL(allowedUrl.toString());
   const baseHeaders: Record<string, string> = {
-    Accept: 'application/zip, text/vtt, text/plain, */*',
+    Accept: 'application/zip, application/octet-stream, text/vtt, text/plain, */*',
+    'User-Agent': BROWSER_USER_AGENT,
   };
 
   const secretKey = isSubdl
@@ -1451,8 +1516,10 @@ async function handleSubtitleVttProxy(
   try {
     let currentUrl = fetchUrl;
     let upstream: Response | null = null;
+    let redirectBlocked = false;
+    let usedApiKeyRetry = false;
 
-    for (let hop = 0; hop < 3; hop++) {
+    for (let hop = 0; hop < 5; hop++) {
       const hopHeaders: Record<string, string> = {...baseHeaders};
       const host = currentUrl.hostname.toLowerCase();
       if (!isSubdl && secretKey && (host === 'wyzie.io' || host.endsWith('.wyzie.io'))) {
@@ -1460,68 +1527,103 @@ async function handleSubtitleVttProxy(
       }
 
       const res = await fetchWithTimeout(currentUrl.toString(), DOWNLOAD_TIMEOUT_MS, hopHeaders);
+
       if (res.status >= 300 && res.status < 400) {
         const location = res.headers.get('location');
         await res.body?.cancel().catch(() => {});
-        if (!location) break;
+        if (!location) {
+          redirectBlocked = true;
+          break;
+        }
         const resolvedLoc = new URL(location, currentUrl).toString();
         const nextUrl = isSubdl
-          ? isAllowedSubdlUrl(resolvedLoc)
+          ? isSafeHttpsRedirectUrl(resolvedLoc, true)
           : isAllowedWyzieUrl(resolvedLoc);
-        if (!nextUrl) break;
+        if (!nextUrl) {
+          redirectBlocked = true;
+          break;
+        }
         currentUrl = nextUrl;
         continue;
       }
+
+      // If SubDL download rejects 401/403, retry once strictly server-side with api_key on SubDL host
+      if (
+        isSubdl &&
+        !usedApiKeyRetry &&
+        (res.status === 401 || res.status === 403) &&
+        secretKey &&
+        isSubdlHost(currentUrl.hostname)
+      ) {
+        await res.body?.cancel().catch(() => {});
+        usedApiKeyRetry = true;
+        const authRetryUrl = new URL(currentUrl.toString());
+        authRetryUrl.searchParams.set('api_key', secretKey);
+        currentUrl = authRetryUrl;
+        continue;
+      }
+
       upstream = res;
       break;
     }
 
-    if (!upstream || !upstream.ok) {
-      if (upstream) {
-        console.warn('[Cineva Legendas] Subtitle download error', {
-          provider: isSubdl ? 'subdl' : 'wyzie',
-          status: upstream.status,
-          host: currentUrl.hostname,
-        });
-        await upstream.body?.cancel().catch(() => {});
-      }
-      return new Response('WEBVTT\n\n', {
-        status: upstream?.status === 429 ? 429 : 404,
-        headers: {'Content-Type': 'text/vtt; charset=utf-8', 'Cache-Control': 'no-store'},
+    if (!upstream) {
+      const stageMsg = redirectBlocked
+        ? 'busca ok, download falhou (redirecionamento)'
+        : 'busca ok, download falhou (redirecionamento)';
+      console.warn('[Cineva Legendas] Download interrompido', {
+        stage: 'download',
+        status: 'redirect_error',
       });
+      return subtitleErrorResponse(502, stageMsg);
+    }
+
+    if (!upstream.ok) {
+      const status = upstream.status;
+      console.warn('[Cineva Legendas] Download falhou', {
+        stage: 'download',
+        status,
+      });
+      await upstream.body?.cancel().catch(() => {});
+      return subtitleErrorResponse(
+        status === 429 ? 429 : status >= 400 && status < 600 ? status : 404,
+        `busca ok, download falhou (HTTP ${status})`,
+      );
     }
 
     const bytes = await readResponseBytesCapped(
       upstream,
       isSubdl ? MAX_ZIP_BYTES : MAX_VTT_BYTES,
     );
-    if (!bytes || bytes.byteLength === 0) {
-      return new Response('WEBVTT\n\n', {
-        status: bytes ? 404 : 413,
-        headers: {'Content-Type': 'text/vtt; charset=utf-8', 'Cache-Control': 'no-store'},
+    if (!bytes) {
+      console.warn('[Cineva Legendas] Arquivo excedeu limite', {
+        stage: 'download',
+        status: 413,
       });
+      return subtitleErrorResponse(413, 'busca ok, download falhou (HTTP 413)');
+    }
+    if (bytes.byteLength === 0) {
+      console.warn('[Cineva Legendas] Arquivo baixado vazio', {
+        stage: 'download',
+        status: 'empty_body',
+      });
+      return subtitleErrorResponse(422, 'arquivo vazio');
     }
 
     let rawText = '';
     let fileName = currentUrl.pathname;
-    const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
 
-    if (
-      isZipMagic(bytes) ||
-      contentType.includes('application/zip') ||
-      contentType.includes('application/x-zip') ||
-      currentUrl.pathname.toLowerCase().endsWith('.zip')
-    ) {
+    // Only unzip when bytes truly start with ZIP PK magic (direct .srt files work even if URL ends in .zip)
+    if (isZipMagic(bytes)) {
       const extracted = await extractSubtitleFromZip(bytes, payload.season, payload.episode);
       if (!extracted) {
-        console.warn('[Cineva Legendas] Nenhuma legenda válida no ZIP do SubDL', {
+        console.warn('[Cineva Legendas] ZIP sem arquivo do episódio', {
+          stage: 'unzip',
+          status: 'missing_episode_in_zip',
           season: payload.season,
           episode: payload.episode,
         });
-        return new Response('WEBVTT\n\n', {
-          status: 404,
-          headers: {'Content-Type': 'text/vtt; charset=utf-8', 'Cache-Control': 'no-store'},
-        });
+        return subtitleErrorResponse(404, 'zip sem arquivo do episódio');
       }
       fileName = extracted.fileName;
       rawText = decodeSubtitleBytes(extracted.bytes);
@@ -1530,26 +1632,20 @@ async function handleSubtitleVttProxy(
     }
 
     if (looksLikeErrorBody(rawText)) {
-      return new Response('WEBVTT\n\n', {
-        status: 404,
-        headers: {'Content-Type': 'text/vtt; charset=utf-8', 'Cache-Control': 'no-store'},
+      console.warn('[Cineva Legendas] Download retornou página de erro', {
+        stage: 'parse',
+        status: 'invalid_body',
       });
+      return subtitleErrorResponse(422, 'busca ok, download falhou (resposta inválida)');
     }
 
     const {vtt: vttText, cueCount} = convertSubtitleToWebVtt(rawText, fileName);
     if (cueCount === 0) {
-      console.warn('[Cineva Legendas] Arquivo de legenda vazio ou inválido', {
-        provider: isSubdl ? 'subdl' : 'wyzie',
-        fileName: fileName.slice(0, 80),
+      console.warn('[Cineva Legendas] Legenda sem falas válidas', {
+        stage: 'convert',
+        status: 'zero_cues',
       });
-      return new Response('WEBVTT\n\n', {
-        status: 422,
-        headers: {
-          'Content-Type': 'text/vtt; charset=utf-8',
-          'Cache-Control': 'no-store',
-          'X-Cineva-Subtitle-Cues': '0',
-        },
-      });
+      return subtitleErrorResponse(422, 'arquivo vazio');
     }
 
     await writeCacheText(
@@ -1569,14 +1665,15 @@ async function handleSubtitleVttProxy(
       },
     });
   } catch (err) {
-    console.warn('[Cineva Legendas] VTT proxy failed', {
-      provider: isSubdl ? 'subdl' : 'wyzie',
-      message: err instanceof Error ? redactSecret(err.message, secretKey) : 'network_error',
+    const isTimeout = err instanceof Error && /timeout|abort/i.test(err.message);
+    console.warn('[Cineva Legendas] Download exception', {
+      stage: 'download',
+      status: isTimeout ? 'timeout' : 'network_error',
     });
-    return new Response('WEBVTT\n\n', {
-      status: 404,
-      headers: {'Content-Type': 'text/vtt; charset=utf-8', 'Cache-Control': 'no-store'},
-    });
+    return subtitleErrorResponse(
+      isTimeout ? 504 : 502,
+      isTimeout ? 'busca ok, download falhou (timeout)' : 'busca ok, download falhou (rede)',
+    );
   }
 }
 
@@ -1784,7 +1881,7 @@ export async function handleSubtitlesSearchRequest(
 
     const episodesMap: Record<string, SubtitleTrack[]> = {};
     for (const [epNum, list] of grouped.entries()) {
-      const built = await buildSubdlTracks(list, helpers, apiKey, season, epNum);
+      const built = await buildSubdlTracks(list, helpers, apiKey, season, epNum, mediaId);
       if (built.length > 0) {
         episodesMap[String(epNum)] = built;
       }
@@ -1810,7 +1907,7 @@ export async function handleSubtitlesSearchRequest(
   }
 
   // Single movie or episode lookup via SubDL
-  const itemCacheKey = `subdl-v3:${mediaId}:s${season ?? ''}:e${episode ?? ''}:${language.toLowerCase()}`;
+  const itemCacheKey = `subdl-v4:${mediaId}:s${season ?? ''}:e${episode ?? ''}:${language.toLowerCase()}`;
   const cachedItem = await readCacheJson<SubtitlesSearchResponse>(itemCacheKey);
   if (cachedItem) {
     return jsonResponse({...cachedItem, cached: true}, 200, 3600);
@@ -1901,7 +1998,7 @@ export async function handleSubtitlesSearchRequest(
 
   const tracks =
     candidates.length > 0
-      ? await buildSubdlTracks(candidates, helpers, apiKey, season, episode)
+      ? await buildSubdlTracks(candidates, helpers, apiKey, season, episode, mediaId)
       : [];
 
   // Never mask an API error or rate limit as "Sem legenda em português"

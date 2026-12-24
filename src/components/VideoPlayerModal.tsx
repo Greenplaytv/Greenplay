@@ -382,6 +382,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   resolveSeasonSubtitlesRef.current = resolveSeasonSubtitles;
   const seasonSubsCacheRef = useRef<Map<string, Record<string, SubtitleTrack[]>>>(new Map());
   const userDisabledSubsRef = useRef<boolean>(false);
+  const autoTriedTrackIdsRef = useRef<Set<string>>(new Set());
+  const manualTrackSelectionRef = useRef<boolean>(false);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(!target.isDemo);
@@ -1465,6 +1467,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setSubtitleTrackError(null);
     setSubtitleTrackLoading(false);
     setShowSubtitleMenu(false);
+    autoTriedTrackIdsRef.current.clear();
+    manualTrackSelectionRef.current = false;
 
     if (
       target.mediaType === 'live' ||
@@ -1665,8 +1669,31 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
         const cues = parseWebVttCues(rawText);
         if (!res.ok || cues.length === 0) {
+          const serverDiag = (res.headers.get('x-cineva-subtitle-error') || '').trim();
+          const diagMessage =
+            serverDiag ||
+            (!res.ok
+              ? `busca ok, download falhou (HTTP ${res.status})`
+              : 'arquivo vazio');
+
+          // On automatic selection, try the next Portuguese track for the same episode before giving up
+          if (!manualTrackSelectionRef.current) {
+            autoTriedTrackIdsRef.current.add(activeSubtitleTrack.id);
+            const nextTrack = subtitleTracks.find(
+              (t) => !autoTriedTrackIdsRef.current.has(t.id),
+            );
+            if (nextTrack) {
+              setSubtitleTrackError(diagMessage);
+              setSubtitleCueCount(0);
+              setLoadedSubtitleCues([]);
+              setLoadedSubtitleTrackId(activeSubtitleTrack.id);
+              setActiveSubtitleId(nextTrack.id);
+              return;
+            }
+          }
+
           setSubtitleCueCount(0);
-          setSubtitleTrackError('Arquivo de legenda vazio ou inválido');
+          setSubtitleTrackError(diagMessage);
           setLoadedSubtitleCues([]);
           setLoadedSubtitleTrackId(activeSubtitleTrack.id);
           return;
@@ -1679,8 +1706,22 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       } catch (err) {
         if (cancelled) return;
         if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (!manualTrackSelectionRef.current) {
+          autoTriedTrackIdsRef.current.add(activeSubtitleTrack.id);
+          const nextTrack = subtitleTracks.find(
+            (t) => !autoTriedTrackIdsRef.current.has(t.id),
+          );
+          if (nextTrack) {
+            setSubtitleTrackError('busca ok, download falhou (rede)');
+            setSubtitleCueCount(0);
+            setLoadedSubtitleCues([]);
+            setLoadedSubtitleTrackId(activeSubtitleTrack.id);
+            setActiveSubtitleId(nextTrack.id);
+            return;
+          }
+        }
         setSubtitleCueCount(0);
-        setSubtitleTrackError('Arquivo de legenda vazio ou inválido');
+        setSubtitleTrackError('busca ok, download falhou (rede)');
         setLoadedSubtitleCues([]);
         setLoadedSubtitleTrackId(activeSubtitleTrack.id);
       } finally {
@@ -1696,7 +1737,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       cancelled = true;
       controller.abort();
     };
-  }, [activeSubtitleTrack]);
+  }, [activeSubtitleTrack, subtitleTracks]);
 
   // Build a fresh WebVTT Blob URL whenever parsed cues or sync offset change
   useEffect(() => {
@@ -1820,6 +1861,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const handleSelectSubtitle = useCallback(
     (trackId: string | null) => {
       userDisabledSubsRef.current = trackId === null;
+      manualTrackSelectionRef.current = trackId !== null;
       setActiveSubtitleId(trackId);
       setShowSubtitleMenu(false);
       scheduleHideControls();
