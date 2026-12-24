@@ -2,6 +2,7 @@ import React, {useState} from 'react';
 import {AlertCircle, Eye, EyeOff, Link2, Loader2, Lock, Server, User} from 'lucide-react';
 import {BrandLogo} from '../components/BrandLogo';
 import {loginM3U, loginXtream} from '../services/iptvApi';
+import {unlockIntroAudio} from '../utils/introAudio';
 import type {AuthSessionInfo} from '../types/catalog';
 
 const WHATSAPP_NUMBER = '5573991985032';
@@ -69,6 +70,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       return;
     }
 
+    unlockIntroAudio();
     setLoading(true);
     try {
       const {session} = await loginXtream({
@@ -103,6 +105,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       return;
     }
 
+    unlockIntroAudio();
     setLoading(true);
     try {
       const {session} = await loginM3U({m3uUrl: normalizedM3U});
@@ -395,7 +398,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             <div className="mt-4 pt-4 border-t border-white/[0.08]">
               <button
                 type="button"
-                onClick={onEnterDemo}
+                onClick={() => {
+                  unlockIntroAudio();
+                  onEnterDemo();
+                }}
                 disabled={loading}
                 className="w-full min-h-[48px] px-4 rounded-[16px] border border-white/[0.14] bg-[#121A16] hover:bg-[#18221D] hover:border-[rgba(var(--cineva-accent-rgb),0.4)] active:scale-[0.99] text-[#E5ECE7] hover:text-white text-xs sm:text-sm font-medium transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cineva-accent-light)]"
               >

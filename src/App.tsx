@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {AccountModal} from './components/AccountModal';
 import {BrandLogo} from './components/BrandLogo';
+import {CinevaIntro} from './components/CinevaIntro';
 import {Header, type AppRoute} from './components/Header';
 import {OfflineIndicator} from './components/OfflineIndicator';
 import {ValidityCountdown} from './components/ValidityCountdown';
@@ -43,7 +44,32 @@ const DEMO_SESSION: AuthSessionInfo = {
 };
 
 const NAV_STORAGE_PREFIX = 'greenplay_nav_state:';
+const INTRO_SESSION_KEY = 'cineva_intro_shown_v1';
 const SAFE_NAV_ROUTES: AppRoute[] = ['home', 'movies', 'series', 'live', 'mylist', 'detail'];
+
+function hasSeenIntroThisSession(): boolean {
+  try {
+    return sessionStorage.getItem(INTRO_SESSION_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markIntroSeenThisSession(): void {
+  try {
+    sessionStorage.setItem(INTRO_SESSION_KEY, '1');
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+function clearIntroSeenThisSession(): void {
+  try {
+    sessionStorage.removeItem(INTRO_SESSION_KEY);
+  } catch {
+    // Ignore storage access errors
+  }
+}
 
 interface SavedNavState {
   route: AppRoute;
@@ -122,6 +148,11 @@ export default function App() {
 
   const [playerTarget, setPlayerTarget] = useState<PlayerTarget | null>(null);
   const [showAccountModal, setShowAccountModal] = useState(false);
+  const [introState, setIntroState] = useState<{playSound: boolean} | null>(null);
+
+  const handleIntroComplete = useCallback(() => {
+    setIntroState(null);
+  }, []);
 
   sessionRef.current = session;
   const accountScope = getAccountScope(session);
@@ -451,6 +482,8 @@ export default function App() {
       setDetailTarget(null);
       setCatalogCategoryFilter('all');
       setRoute('home');
+      setIntroState(null);
+      clearIntroSeenThisSession();
       setAuthNotice(notice);
     },
     [],
@@ -502,6 +535,10 @@ export default function App() {
             setDetailTarget(savedNav.detailTarget);
           }
           setAuthNotice(null);
+          if (!hasSeenIntroThisSession()) {
+            markIntroSeenThisSession();
+            setIntroState({playSound: false});
+          }
           setSession(res.session);
         } else if (res.expired) {
           setAuthNotice(
@@ -570,6 +607,8 @@ export default function App() {
             setAuthNotice(null);
             setDetailTarget(null);
             setCatalogCategoryFilter('all');
+            markIntroSeenThisSession();
+            setIntroState({playSound: true});
             setSession(authSession);
             setRoute('home');
           }}
@@ -579,6 +618,8 @@ export default function App() {
             setAuthNotice(null);
             setDetailTarget(null);
             setCatalogCategoryFilter('all');
+            markIntroSeenThisSession();
+            setIntroState({playSound: true});
             setSession(DEMO_SESSION);
             setRoute('home');
           }}
@@ -765,6 +806,13 @@ export default function App() {
               isDemo: ch.isDemo,
             });
           }}
+        />
+      )}
+
+      {introState && (
+        <CinevaIntro
+          playSound={introState.playSound}
+          onComplete={handleIntroComplete}
         />
       )}
 
