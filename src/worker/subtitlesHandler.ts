@@ -133,13 +133,11 @@ const RATE_LIMIT_COOLDOWN_MS = 2 * 60 * 1000; // 2 min cooldown on 429
 
 const memoryCache = new Map<string, {value: unknown; expiresAt: number}>();
 let subdlRateLimitUntil = 0;
-let subdlRequiresQueryParam = false;
 
 /** Test helper to clear ephemeral memory caches and flags between isolated checks. */
 export function __resetSubtitleCachesForTest(): void {
   memoryCache.clear();
   subdlRateLimitUntil = 0;
-  subdlRequiresQueryParam = false;
 }
 
 function getEdgeCache(): Cache | undefined {
@@ -266,11 +264,21 @@ function jsonResponse(data: unknown, status = 200, maxAgeSec = 0): Response {
   });
 }
 
+function cleanSecretKey(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[\r\n\t\s]+/g, '').trim();
+}
+
 function redactSecret(text: string, apiKey?: string): string {
   let out = String(text || '');
   if (apiKey && apiKey.length >= 4) {
     out = out.split(apiKey).join('[REDACTED]');
+    const encodedKey = encodeURIComponent(apiKey);
+    if (encodedKey !== apiKey) {
+      out = out.split(encodedKey).join('[REDACTED]');
+    }
   }
+  out = out.replace(/https?:\/\/[^\s"'<>]+/gi, '[URL]');
   out = out.replace(/([?&](?:api_key|key)=)[^&\s"']+/gi, '$1[REDACTED]');
   out = out.replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, '$1[REDACTED]');
   return out.replace(/\s+/g, ' ').trim().slice(0, 220);
@@ -959,11 +967,34 @@ async function resolveExternalIdByTitle(
   return resolved;
 }
 
+function extractSubdlErrorMessage(rawText: string, apiKey: string): string {
+  try {
+    const parsed = JSON.parse(rawText) as {error?: unknown; message?: unknown};
+    const msg =
+      typeof parsed?.error === 'string'
+        ? parsed.error
+        : typeof parsed?.message === 'string'
+          ? parsed.message
+          : '';
+    if (msg) return redactSecret(msg, apiKey);
+  } catch {
+    // Non-JSON response body (e.g., HTML/plain text)
+  }
+  return redactSecret(rawText.replace(/<[^>]+>/g, ' '), apiKey);
+}
+
 function classifySubdlPayloadError(rawMessage: string, httpStatus: number): {
   reason: SubtitleFailureReason;
   upstreamStatus?: number;
   detail: string;
 } {
+  if (httpStatus === 403) {
+    return {
+      reason: 'api_error',
+      upstreamStatus: 403,
+      detail: 'SubDL recusou a chave (403)',
+    };
+  }
   const lower = rawMessage.toLowerCase();
   if (
     httpStatus === 429 ||
@@ -980,7 +1011,10 @@ function classifySubdlPayloadError(rawMessage: string, httpStatus: number): {
     return {
       reason: 'api_error',
       upstreamStatus: status,
-      detail: formatSubtitleReasonMessage('api_error', status),
+      detail:
+        status === 403
+          ? 'SubDL recusou a chave (403)'
+          : formatSubtitleReasonMessage('api_error', status),
     };
   }
   return {
@@ -993,18 +1027,6 @@ function classifySubdlPayloadError(rawMessage: string, httpStatus: number): {
           ? rawMessage.slice(0, 48)
           : 'Erro retornado pela API',
   };
-}
-
-function isMissingApiKeyResponse(status: number, bodyText: string): boolean {
-  const lower = bodyText.toLowerCase();
-  if (status === 400 || status === 401 || status === 403) {
-    if (/api[_\s-]?key|missing|required|provide|unauthorized/.test(lower)) {
-      return true;
-    }
-  }
-  return /api[_\s-]?key.*(missing|required|invalid|empty|provide)|missing.*api[_\s-]?key|need.*api[_\s-]?key/.test(
-    lower,
-  );
 }
 
 async function callSubdlSearch(
@@ -1020,41 +1042,51 @@ async function callSubdlSearch(
     };
   }
 
-  const executeAttempt = async (includeQueryParam: boolean): Promise<Response> => {
-    const reqUrl = new URL(SUBDL_API_BASE);
-    for (const [k, v] of Object.entries(params)) {
-      reqUrl.searchParams.set(k, v);
-    }
-    if (includeQueryParam) {
-      reqUrl.searchParams.set('api_key', apiKey);
-    }
-    return fetchWithTimeout(reqUrl.toString(), FETCH_TIMEOUT_MS, {
-      'X-API-Key': apiKey,
-      Authorization: `Bearer ${apiKey}`,
-    });
-  };
+  const reqUrl = new URL(SUBDL_API_BASE);
+  for (const [k, v] of Object.entries(params)) {
+    reqUrl.searchParams.set(k, v);
+  }
+  // SubDL v1 expects api_key strictly as a server-side query parameter (no auth headers)
+  reqUrl.searchParams.set('api_key', apiKey);
 
   try {
-    let usedQueryParam = subdlRequiresQueryParam;
-    let res = await executeAttempt(usedQueryParam);
-    let rawText = await res.text();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new Error('Timeout')), FETCH_TIMEOUT_MS);
+    let res: Response;
+    try {
+      res = await fetch(reqUrl.toString(), {
+        method: 'GET',
+        redirect: 'manual',
+        headers: {
+          Accept: 'application/json',
+        },
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
 
-    // Header-first auth; if SubDL v1 requires api_key in the upstream server query string,
-    // retry strictly server-side (never exposing the key to logs, tokens, or browser URLs).
-    if (!usedQueryParam && (!res.ok || rawText.toLowerCase().includes('"status":false')) && isMissingApiKeyResponse(res.status, rawText)) {
-      usedQueryParam = true;
-      res = await executeAttempt(true);
-      rawText = await res.text();
-      if (res.ok && !rawText.toLowerCase().includes('"status":false')) {
-        subdlRequiresQueryParam = true;
-      }
+    const rawText = await res.text();
+
+    if (res.status === 403) {
+      const safeMsg = extractSubdlErrorMessage(rawText, apiKey);
+      console.warn('[Cineva Legendas] SubDL recusou a chave', {
+        status: 403,
+        message: safeMsg,
+      });
+      return {
+        ok: false,
+        reason: 'api_error',
+        upstreamStatus: 403,
+        detail: 'SubDL recusou a chave (403)',
+      };
     }
 
     if (res.status === 429) {
       subdlRateLimitUntil = Date.now() + RATE_LIMIT_COOLDOWN_MS;
       console.warn('[Cineva Legendas] SubDL rate limit', {
         status: 429,
-        message: redactSecret(rawText, apiKey),
+        message: extractSubdlErrorMessage(rawText, apiKey),
       });
       return {
         ok: false,
@@ -1069,10 +1101,9 @@ async function callSubdlSearch(
     }
 
     if (!res.ok) {
-      const safeMsg = redactSecret(rawText, apiKey);
+      const safeMsg = extractSubdlErrorMessage(rawText, apiKey);
       console.warn('[Cineva Legendas] SubDL HTTP error', {
         status: res.status,
-        languages: params.languages || 'any',
         message: safeMsg,
       });
       const classified = classifySubdlPayloadError(safeMsg, res.status);
@@ -1085,7 +1116,7 @@ async function callSubdlSearch(
     } catch {
       console.warn('[Cineva Legendas] SubDL invalid JSON', {
         status: res.status,
-        message: redactSecret(rawText, apiKey),
+        message: redactSecret(rawText.replace(/<[^>]+>/g, ' '), apiKey),
       });
       return {
         ok: false,
@@ -1116,8 +1147,7 @@ async function callSubdlSearch(
   } catch (err) {
     const isTimeout = err instanceof Error && /timeout|abort/i.test(err.message);
     console.warn('[Cineva Legendas] SubDL fetch failure', {
-      languages: params.languages || 'any',
-      timeout: isTimeout,
+      status: isTimeout ? 'timeout' : 'network_error',
       message: err instanceof Error ? redactSecret(err.message, apiKey) : 'network_error',
     });
     return {
@@ -1385,8 +1415,8 @@ async function handleSubtitleVttProxy(
   };
 
   const secretKey = isSubdl
-    ? (typeof env?.SUBDL_API_KEY === 'string' ? env.SUBDL_API_KEY.trim() : '')
-    : (typeof env?.WYZIE_API_KEY === 'string' ? env.WYZIE_API_KEY.trim() : '');
+    ? cleanSecretKey(env?.SUBDL_API_KEY)
+    : cleanSecretKey(env?.WYZIE_API_KEY);
 
   if (!isSubdl && !fetchUrl.searchParams.has('to')) {
     fetchUrl.searchParams.set('to', 'vtt');
@@ -1399,10 +1429,7 @@ async function handleSubtitleVttProxy(
     for (let hop = 0; hop < 3; hop++) {
       const hopHeaders: Record<string, string> = {...baseHeaders};
       const host = currentUrl.hostname.toLowerCase();
-      if (isSubdl && secretKey && host === 'api.subdl.com') {
-        hopHeaders['X-API-Key'] = secretKey;
-        hopHeaders.Authorization = `Bearer ${secretKey}`;
-      } else if (!isSubdl && secretKey && (host === 'wyzie.io' || host.endsWith('.wyzie.io'))) {
+      if (!isSubdl && secretKey && (host === 'wyzie.io' || host.endsWith('.wyzie.io'))) {
         hopHeaders['X-API-Key'] = secretKey;
       }
 
@@ -1531,9 +1558,9 @@ export async function handleSubtitlesSearchRequest(
   env: SubtitlesEnv,
   helpers: SubtitleTokenHelpers,
 ): Promise<Response> {
-  // Read strictly from env.SUBDL_API_KEY (never another variable name or client input)
+  // Read strictly from env.SUBDL_API_KEY and strip any accidental whitespace/newlines
   const rawSubdlKey = env?.SUBDL_API_KEY;
-  const apiKey = typeof rawSubdlKey === 'string' ? rawSubdlKey.trim() : '';
+  const apiKey = cleanSecretKey(rawSubdlKey);
   if (!apiKey) {
     console.warn('[Cineva Legendas] Secret ausente ou vazia no Worker', {
       variableName: 'SUBDL_API_KEY',
@@ -1675,18 +1702,17 @@ export async function handleSubtitlesSearchRequest(
 
   // Whole-season batch lookup via SubDL
   if (scope === 'season' && season !== undefined) {
-    const seasonCacheKey = `subdl-season-v1:${mediaId}:s${season}:${language.toLowerCase()}`;
+    const seasonCacheKey = `subdl-season-v2:${mediaId}:s${season}:${language.toLowerCase()}`;
     const cachedSeason = await readCacheJson<SeasonSubtitlesResponse>(seasonCacheKey);
     if (cachedSeason) {
       return jsonResponse({...cachedSeason, cached: true}, 200, 3600);
     }
 
-    const seasonParams: Record<string, string> = {
+    const baseSeasonParams: Record<string, string> = {
       ...baseParams,
       season_number: String(season),
-      languages: 'BR_PT,PT',
     };
-    const seasonRes = await callSubdlSearch(seasonParams, apiKey);
+    let seasonRes = await callSubdlSearch({...baseSeasonParams, languages: 'PT_BR'}, apiKey);
     if (!seasonRes.ok) {
       return jsonResponse(
         {
@@ -1703,7 +1729,14 @@ export async function handleSubtitlesSearchRequest(
       );
     }
 
-    const rawSubs = Array.isArray(seasonRes.data.subtitles) ? seasonRes.data.subtitles : [];
+    let rawSubs = Array.isArray(seasonRes.data.subtitles) ? seasonRes.data.subtitles : [];
+    if (rawSubs.length === 0) {
+      const ptSeasonRes = await callSubdlSearch({...baseSeasonParams, languages: 'PT'}, apiKey);
+      if (ptSeasonRes.ok) {
+        seasonRes = ptSeasonRes;
+        rawSubs = Array.isArray(ptSeasonRes.data.subtitles) ? ptSeasonRes.data.subtitles : [];
+      }
+    }
     const grouped = new Map<number, NormalizedSubdlCandidate[]>();
 
     for (const c of expandSubdlCandidates(rawSubs, season, undefined, true)) {
@@ -1742,7 +1775,7 @@ export async function handleSubtitlesSearchRequest(
   }
 
   // Single movie or episode lookup via SubDL
-  const itemCacheKey = `subdl-v1:${mediaId}:s${season ?? ''}:e${episode ?? ''}:${language.toLowerCase()}`;
+  const itemCacheKey = `subdl-v2:${mediaId}:s${season ?? ''}:e${episode ?? ''}:${language.toLowerCase()}`;
   const cachedItem = await readCacheJson<SubtitlesSearchResponse>(itemCacheKey);
   if (cachedItem) {
     return jsonResponse({...cachedItem, cached: true}, 200, 3600);
@@ -1754,9 +1787,9 @@ export async function handleSubtitlesSearchRequest(
     itemParams.episode_number = String(episode);
   }
 
-  // Step 1: Request Portuguese (BR_PT,PT) in one call
-  const ptRes = await callSubdlSearch({...itemParams, languages: 'BR_PT,PT'}, apiKey);
-  if (!ptRes.ok) {
+  // Step 1: languages=PT_BR
+  const ptBrRes = await callSubdlSearch({...itemParams, languages: 'PT_BR'}, apiKey);
+  if (!ptBrRes.ok) {
     return jsonResponse(
       {
         ok: false,
@@ -1765,16 +1798,16 @@ export async function handleSubtitlesSearchRequest(
         episode,
         language,
         tracks: [],
-        reason: ptRes.reason,
-        upstreamStatus: ptRes.upstreamStatus,
-        detail: ptRes.detail,
+        reason: ptBrRes.reason,
+        upstreamStatus: ptBrRes.upstreamStatus,
+        detail: ptBrRes.detail,
       } satisfies SubtitlesSearchResponse,
       200,
     );
   }
 
   let candidates = expandSubdlCandidates(
-    Array.isArray(ptRes.data.subtitles) ? ptRes.data.subtitles : [],
+    Array.isArray(ptBrRes.data.subtitles) ? ptBrRes.data.subtitles : [],
     season,
     episode,
     false,
@@ -1785,8 +1818,32 @@ export async function handleSubtitlesSearchRequest(
     detail: string;
   } | null = null;
 
-  // Step 2: If BR_PT,PT returned empty, try unfiltered and filter locally for any Portuguese variant
+  // Step 2: if PT_BR returned empty, try languages=PT
   if (candidates.length === 0) {
+    const ptRes = await callSubdlSearch({...itemParams, languages: 'PT'}, apiKey);
+    if (ptRes.ok) {
+      candidates = expandSubdlCandidates(
+        Array.isArray(ptRes.data.subtitles) ? ptRes.data.subtitles : [],
+        season,
+        episode,
+        false,
+      );
+    } else {
+      fallbackError = {
+        reason: ptRes.reason,
+        upstreamStatus: ptRes.upstreamStatus,
+        detail: ptRes.detail,
+      };
+    }
+  }
+
+  // Step 3: if both PT_BR and PT returned empty without auth/rate errors, try unfiltered and filter locally for Portuguese
+  if (
+    candidates.length === 0 &&
+    fallbackError?.reason !== 'rate_limit' &&
+    fallbackError?.upstreamStatus !== 403 &&
+    fallbackError?.upstreamStatus !== 401
+  ) {
     const anyRes = await callSubdlSearch(itemParams, apiKey);
     if (anyRes.ok) {
       candidates = expandSubdlCandidates(
@@ -1795,7 +1852,10 @@ export async function handleSubtitlesSearchRequest(
         episode,
         true,
       );
-    } else {
+      if (candidates.length > 0) {
+        fallbackError = null;
+      }
+    } else if (!fallbackError) {
       fallbackError = {
         reason: anyRes.reason,
         upstreamStatus: anyRes.upstreamStatus,
